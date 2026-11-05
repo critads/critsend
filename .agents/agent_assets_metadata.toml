@@ -133,3 +133,17 @@ mtime_ms = 1793509077270
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/09807b01-98c9-4274-95dc-2c3ff4ff7a67/3d2c5fe4-c924-499a-a59f-64f2a389b6cc"
 storage_version_token = "1793509089199606"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "GrWrg3B5bTTs0f7EhCXn7"
+uri = "file://generated-artifacts/ip-comparison/ips-communes-ouvertures-6-mois.csv"
+type = "table"
+title = "29 784 IP communes — CSV et ouvertures sur six mois"
+description = "Liste complète des IP communes entre le CSV fourni et les ouvertures enregistrées en production du 5 mai au 5 novembre 2026 : occurrences dans le CSV, nombre d’ouvertures, première et dernière ouverture en UTC."
+logical_id = "b6d4661d-0338-4b6a-88a3-1f460a5174ae"
+content_hash = "sha256:9f13608a8e452f77dceee825f19d5329904dbdd08df2549ac5bf520b01906ac3"
+size = 1984415
+mtime_ms = 1793872479157
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/b6d4661d-0338-4b6a-88a3-1f460a5174ae/0c2dff74-f91a-40be-8182-b86bac71ddb8"
+storage_version_token = "1793872492547586"
+content_type = "text/csv"
