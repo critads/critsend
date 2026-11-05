@@ -147,3 +147,17 @@ mtime_ms = 1793872479157
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/b6d4661d-0338-4b6a-88a3-1f460a5174ae/0c2dff74-f91a-40be-8182-b86bac71ddb8"
 storage_version_token = "1793872492547586"
 content_type = "text/csv"
+
+[[outputs]]
+id = "1yaHzNklvKXziCjWPc8HO"
+uri = "file://generated-artifacts/ip-comparison-clickers/ips-communes-ouvertures-6-mois.csv"
+type = "table"
+title = "Campagne 3936 — 211 IP communes avec les ouvertures"
+description = "IP du deuxième CSV retrouvées dans les ouvertures de production du 5 mai au 5 novembre 2026, avec occurrences dans le CSV, nombre d’ouvertures et dates de première et dernière ouverture en UTC."
+logical_id = "9c813551-6ccd-409c-b487-afd742f7629c"
+content_hash = "sha256:f1877d67f1760332b8c38ab6dc4a7bb09df23949a7808f945e745e0f21c189b8"
+size = 14215
+mtime_ms = 1793872814425
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9c813551-6ccd-409c-b487-afd742f7629c/0d15c3b2-8f96-41ee-b2f1-b245027807d5"
+storage_version_token = "1793872830064653"
+content_type = "text/csv"
