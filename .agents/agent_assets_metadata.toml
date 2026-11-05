@@ -175,3 +175,17 @@ mtime_ms = 1793873011301
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/12c499d5-66e5-4026-9c5e-852adf438da6/84ea0670-f544-4aa9-85f2-4fe49f18a98d"
 storage_version_token = "1793873021115389"
 content_type = "text/csv"
+
+[[outputs]]
+id = "RjZol8RIZ6RhooWnGDEEK"
+uri = "file://generated-artifacts/ip-comparison-clickers/campagne-3936-ips-absentes-ouvreurs-6-mois.csv"
+type = "table"
+title = "Campagne 3936 — IP absentes de nos ouvreurs"
+description = "Fichier filtré : 337 lignes, correspondant à 314 IP distinctes absentes des ouvertures du 5 mai au 5 novembre 2026. Toutes les colonnes et les doublons des lignes conservées sont préservés ; 244 lignes retirées."
+logical_id = "9d46ad80-d1cd-4a4d-a5c1-f0652babfb38"
+content_hash = "sha256:2db7db49312b6872c5a8108c139dab4614bfa6053da1dc120eb52b1f46bd7c79"
+size = 38686
+mtime_ms = 1793873377216
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9d46ad80-d1cd-4a4d-a5c1-f0652babfb38/ab4cee02-c528-44d6-a66d-e593f076495e"
+storage_version_token = "1793873384696885"
+content_type = "text/csv"
