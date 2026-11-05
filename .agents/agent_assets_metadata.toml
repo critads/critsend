@@ -161,3 +161,17 @@ mtime_ms = 1793872814425
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9c813551-6ccd-409c-b487-afd742f7629c/0d15c3b2-8f96-41ee-b2f1-b245027807d5"
 storage_version_token = "1793872830064653"
 content_type = "text/csv"
+
+[[outputs]]
+id = "DJ1JxR9b_svPZTObhEura"
+uri = "file://generated-artifacts/ip-comparison/emails-associes-aux-deux-ip.csv"
+type = "table"
+title = "Emails associés aux deux IP — six derniers mois"
+description = "Liste complète par IP et adresse email, avec compteurs d’ouvertures, clics et désabonnements, ainsi que les premières et dernières observations en UTC, du 5 mai au 5 novembre 2026."
+logical_id = "12c499d5-66e5-4026-9c5e-852adf438da6"
+content_hash = "sha256:bc558a50325286e7c8fd0465abc31add96b2da959c57e9abb04a02f6db6de10e"
+size = 18396
+mtime_ms = 1793873011301
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/12c499d5-66e5-4026-9c5e-852adf438da6/84ea0670-f544-4aa9-85f2-4fe49f18a98d"
+storage_version_token = "1793873021115389"
+content_type = "text/csv"
