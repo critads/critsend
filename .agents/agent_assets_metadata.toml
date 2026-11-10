@@ -189,3 +189,17 @@ mtime_ms = 1793873377216
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9d46ad80-d1cd-4a4d-a5c1-f0652babfb38/ab4cee02-c528-44d6-a66d-e593f076495e"
 storage_version_token = "1793873384696885"
 content_type = "text/csv"
+
+[[outputs]]
+id = "m0qEePA-nSIVBZKGJ4O-d"
+uri = "file://generated-artifacts/mmv-clickers/emails-clickers-campagnes-MMV.csv"
+type = "table"
+title = "Emails des clickers — campagnes MMV"
+description = "1 080 adresses email uniques ayant cliqué dans les campagnes dont le nom contient MMV, sur tout l’historique disponible."
+logical_id = "d30c9a8d-9c7d-4a35-bebc-ecdf99203627"
+content_hash = "sha256:e3583df93e1c4ca0e6e133d3b6135ecd2ece800c1c2a661248ed8c89cef6db1c"
+size = 29671
+mtime_ms = 1794302082493
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/d30c9a8d-9c7d-4a35-bebc-ecdf99203627/b7a00e66-0e88-49a9-a23b-5fa3606ceec6"
+storage_version_token = "1794302090446359"
+content_type = "text/csv"
