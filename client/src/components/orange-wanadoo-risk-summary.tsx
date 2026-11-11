@@ -1,11 +1,18 @@
+import { useId, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ShieldCheck, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/queryClient";
+import {
+  getOrangeWanadooPreflightPreference,
+  setOrangeWanadooPreflightPreference,
+  subscribeToOrangeWanadooPreflightPreference,
+} from "@/lib/orange-wanadoo-preflight-preference";
 
 export type OrangeWanadooPreflight = {
+  enabled?: boolean;
   mode: string;
   thresholds?: {
     targetRate?: number | null;
@@ -54,22 +61,49 @@ export function OrangeWanadooRiskSummary({
   campaignId?: string | null;
   preflight?: OrangeWanadooPreflight | null;
 }) {
+  const toggleId = useId();
+  const preflightEnabled = useSyncExternalStore(
+    subscribeToOrangeWanadooPreflightPreference,
+    getOrangeWanadooPreflightPreference,
+    () => false,
+  );
   const { data, isLoading, isError } = useQuery<OrangeWanadooPreflight>({
-    queryKey: ["/api/campaigns", campaignId, "orange-wanadoo-preflight"],
-    queryFn: async () => {
-      const response = await apiRequest("GET", `/api/campaigns/${campaignId}/orange-wanadoo-preflight`);
+    queryKey: ["/api/campaigns", campaignId, "orange-wanadoo-preflight", preflightEnabled],
+    queryFn: async ({ signal }) => {
+      const response = await apiRequest("GET", `/api/campaigns/${campaignId}/orange-wanadoo-preflight?enabled=true`, undefined, signal);
       return response.json();
     },
-    enabled: Boolean(campaignId) && !preflight,
+    enabled: Boolean(campaignId) && preflightEnabled && !preflight,
     staleTime: 30_000,
   });
-  const report = preflight ?? data;
+  const report = preflightEnabled ? preflight ?? data : undefined;
 
   if (!campaignId && !preflight) return null;
+
+  if (!preflightEnabled) {
+    return (
+      <Card data-testid="card-orange-wanadoo-risk-disabled">
+        <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Orange / Wanadoo analysis is off</p>
+            <p className="text-xs text-muted-foreground">
+              Send-time protections remain unchanged.
+            </p>
+          </div>
+          <PreflightToggle id={toggleId} enabled={preflightEnabled} />
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (isLoading && !report) {
     return (
       <Card data-testid="card-orange-wanadoo-risk-loading">
         <CardContent className="space-y-3 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm font-medium">Optional pre-send analysis</p>
+            <PreflightToggle id={toggleId} enabled={preflightEnabled} />
+          </div>
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-12 w-full" />
         </CardContent>
@@ -78,7 +112,36 @@ export function OrangeWanadooRiskSummary({
   }
   // No panel is better than an invented "safe" result when this optional
   // capability is unavailable to a deployment or an older campaign.
-  if (!report || isError) return null;
+  if (!report || isError) {
+    return (
+      <Card data-testid="card-orange-wanadoo-risk-unavailable">
+        <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Pre-send analysis is unavailable</p>
+            <p className="text-xs text-muted-foreground">Send-time protections remain unchanged.</p>
+          </div>
+          <PreflightToggle id={toggleId} enabled={preflightEnabled} />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const isDisabledReport = report.enabled === false || report.mode.toLowerCase() === "disabled";
+  if (isDisabledReport) {
+    return (
+      <Card data-testid="card-orange-wanadoo-risk-disabled">
+        <CardContent className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Pre-send analysis is disabled</p>
+            <p className="text-xs text-muted-foreground">
+              No risk result is available. Send-time protections remain unchanged.
+            </p>
+          </div>
+          <PreflightToggle id={toggleId} enabled={preflightEnabled} />
+        </CardContent>
+      </Card>
+    );
+  }
 
   const target = report.thresholds?.targetRate ?? report.targetRate ?? report.targetComplaintRate ?? report.targetLimit;
   const hardLimit = report.thresholds?.hardThreshold ?? report.hardLimit ?? report.hardLimitRate ?? report.hardLimitComplaintRate;
@@ -101,9 +164,12 @@ export function OrangeWanadooRiskSummary({
             {isBlocked ? <ShieldAlert className="h-5 w-5 text-destructive" /> : <ShieldCheck className="h-5 w-5 text-amber-600" />}
             <CardTitle className="text-base">Orange / Wanadoo complaint guard</CardTitle>
           </div>
-          <Badge variant={isBlocked ? "destructive" : "outline"} className="capitalize">
-            {report.mode.replace(/[_-]/g, " ")}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-3">
+            <PreflightToggle id={toggleId} enabled={preflightEnabled} />
+            <Badge variant={isBlocked ? "destructive" : "outline"} className="capitalize">
+              {report.mode.replace(/[_-]/g, " ")}
+            </Badge>
+          </div>
         </div>
         <CardDescription>Server preflight for the current campaign audience. Rates are not estimated in the browser.</CardDescription>
       </CardHeader>
@@ -150,6 +216,23 @@ export function OrangeWanadooRiskSummary({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function PreflightToggle({ id, enabled }: { id: string; enabled: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={enabled}
+        onChange={(event) => setOrangeWanadooPreflightPreference(event.currentTarget.checked)}
+        className="h-4 w-4 cursor-pointer accent-primary"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm font-medium">
+        Orange / Wanadoo pre-send analysis
+      </label>
+    </div>
   );
 }
 

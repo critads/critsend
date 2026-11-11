@@ -584,7 +584,10 @@ export function registerCampaignRoutes(app: Express, helpers: {
   app.get("/api/campaigns/:id/orange-wanadoo-preflight", async (req: Request, res: Response) => {
     if (!validateId(req.params.id)) return res.status(400).json({ error: "Invalid campaign ID" });
     try {
-      const summary = await campaignRiskPreflight({ campaignId: req.params.id });
+      const summary = await campaignRiskPreflight({
+        campaignId: req.params.id,
+        enabled: req.query.enabled === "true",
+      });
       if (!summary) return res.status(404).json({ error: "Campaign not found" });
       res.json(summary);
     } catch (error) {
@@ -616,7 +619,11 @@ export function registerCampaignRoutes(app: Express, helpers: {
       return res.status(400).json({ error: "Exclusion segment cannot be the same as the audience segment" });
     }
     try {
-      res.json(await campaignRiskPreflight({ segmentIds, excludeSegmentIds }));
+      res.json(await campaignRiskPreflight({
+        segmentIds,
+        excludeSegmentIds,
+        enabled: req.body?.enabled === true,
+      }));
     } catch (error) {
       logger.error("Orange/Wanadoo segment preflight failed:", error);
       res.status(500).json({ error: "Orange/Wanadoo preflight failed" });

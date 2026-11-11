@@ -278,7 +278,7 @@ describe("campaign routes — lock-time consistency (source invariants)", () => 
   it("the ad-hoc Orange/Wanadoo preflight rejects malformed lists and self-exclusion like the launch paths", () => {
     const preflight = routes.slice(
       routes.indexOf('app.post("/api/campaigns/orange-wanadoo-preflight"'),
-      routes.indexOf("await campaignRiskPreflight({ segmentIds, excludeSegmentIds })"),
+      routes.indexOf("await campaignRiskPreflight({\n        segmentIds,\n        excludeSegmentIds,"),
     );
     expect(preflight).toContain("rawSegmentIds.some((id) => typeof id !== \"string\" || !validateId(id))");
     expect(preflight).toContain("new Set(rawSegmentIds).size !== rawSegmentIds.length");

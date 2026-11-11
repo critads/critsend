@@ -137,7 +137,13 @@ export async function campaignRiskPreflight(input: {
   campaignId?: string;
   segmentIds?: string[];
   excludeSegmentIds?: string[];
+  enabled?: boolean;
 }) {
+  // Optional editor analysis, NOT the send-time enforcement policy. Require
+  // explicit opt-in before importing storage or reading any audience rows.
+  if (input.enabled !== true) {
+    return { enabled: false as const, mode: "disabled" as const };
+  }
   const [{ storage }, { pool }] = await Promise.all([import("../storage"), import("../db")]);
   let campaignId = input.campaignId || "segment-preflight";
   let segmentIds = input.segmentIds || [];
@@ -181,7 +187,7 @@ export async function campaignRiskPreflight(input: {
     cursor = batch[batch.length - 1].id;
     if (batch.length < 10_000) break;
   }
-  return summarizeRiskCounts(countsByTier);
+  return { ...summarizeRiskCounts(countsByTier), enabled: true as const };
 }
 
 export async function classifyAudienceBatch<T extends { id: string; email: string }>(
