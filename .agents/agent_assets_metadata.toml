@@ -203,3 +203,17 @@ mtime_ms = 1794302082493
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/d30c9a8d-9c7d-4a35-bebc-ecdf99203627/b7a00e66-0e88-49a9-a23b-5fa3606ceec6"
 storage_version_token = "1794302090446359"
 content_type = "text/csv"
+
+[[outputs]]
+id = "wOiYacOHIaLsBsSNUvHt2"
+uri = "file://generated-artifacts/mmv-openers/ouvreurs-MMV-sans-desabonnes-ni-plaintes.csv"
+type = "table"
+title = "Ouvreurs MMV — sans désabonnés ni plaintes"
+description = "50 588 adresses email uniques issues des 6 campagnes MMV, sur tout l’historique. Exclusion des désabonnements et plaintes toutes campagnes confondues, des détections historiques de plainte, des tags de désabonnement/BCK et des contacts actuellement suspendus."
+logical_id = "10f7a59b-d927-4398-be9e-a75aa039ccbd"
+content_hash = "sha256:2165fa2e140139f76c4df76a6a51d86550b2907656806d0d83e6aeb02e751061"
+size = 1383805
+mtime_ms = 1794374364618
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/10f7a59b-d927-4398-be9e-a75aa039ccbd/fec798f3-a383-4b84-8301-7285c6aa155d"
+storage_version_token = "1794374381105678"
+content_type = "text/csv"
