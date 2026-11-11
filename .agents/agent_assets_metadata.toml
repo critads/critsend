@@ -217,3 +217,17 @@ mtime_ms = 1794374364618
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/10f7a59b-d927-4398-be9e-a75aa039ccbd/fec798f3-a383-4b84-8301-7285c6aa155d"
 storage_version_token = "1794374381105678"
 content_type = "text/csv"
+
+[[outputs]]
+id = "T9E-uST2uEYo-VuvlpZdo"
+uri = "file://generated-artifacts/mmv-openers/ouvreurs-MMV-sans-desabonnes-ni-plaintes-aleatoire.csv"
+type = "table"
+title = "Ouvreurs MMV — ordre aléatoire"
+description = "Les mêmes 50 588 adresses uniques, mélangées au hasard. Exclusions inchangées."
+logical_id = "b016a493-0015-45f8-9aa6-8874974b95b4"
+content_hash = "sha256:577063524210d885886b587b195b306f6d962c467f7e9852a961dcd7f398c81b"
+size = 1383807
+mtime_ms = 1794374422319
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/b016a493-0015-45f8-9aa6-8874974b95b4/e92bbd6a-f58c-42df-8e1a-b1131b88a855"
+storage_version_token = "1794374430842252"
+content_type = "text/csv"
