@@ -231,3 +231,17 @@ mtime_ms = 1794374422319
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/b016a493-0015-45f8-9aa6-8874974b95b4/e92bbd6a-f58c-42df-8e1a-b1131b88a855"
 storage_version_token = "1794374430842252"
 content_type = "text/csv"
+
+[[outputs]]
+id = "SHY0jzDhHOhL9aeFy7P7y"
+uri = "file://generated-artifacts/del-import/BL2511_REF_DEL.csv"
+type = "table"
+title = "BL2511 — Import REF DEL"
+description = "8 495 adresses, colonnes email;refs, avec DEL sur chaque ligne."
+logical_id = "9d424efe-cbd8-4b30-bdf0-3646953df9a2"
+content_hash = "sha256:2ab04e2446903b7bc5826ad39c24bd117c5e50cfc846ab94c286052b1acf3db1"
+size = 251739
+mtime_ms = 1795598387382
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9d424efe-cbd8-4b30-bdf0-3646953df9a2/4f9288db-c0da-4760-99b7-a44087607d01"
+storage_version_token = "1795598396278546"
+content_type = "text/csv"
