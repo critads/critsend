@@ -245,3 +245,17 @@ mtime_ms = 1795598387382
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/9d424efe-cbd8-4b30-bdf0-3646953df9a2/4f9288db-c0da-4760-99b7-a44087607d01"
 storage_version_token = "1795598396278546"
 content_type = "text/csv"
+
+[[outputs]]
+id = "1cJCdphgMVZPZzFFQAmOU"
+uri = "file://generated-artifacts/del-import/rejets_20_fichiers_REF_DEL.csv"
+type = "table"
+title = "Adresses invalides — Import REF DEL"
+description = "1 095 emails uniques extraits des 20 fichiers, uniquement les rejets bad-mailbox. Format email;refs, valeur DEL."
+logical_id = "1d03b091-4e49-4669-a938-90c046543546"
+content_hash = "sha256:28bc557096b017562e68f1e7a9add64bca539e069f0cb069451b964d5e5cfaef"
+size = 32336
+mtime_ms = 1795753681191
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/1d03b091-4e49-4669-a938-90c046543546/209feaac-e21b-4bdb-ba75-39d36b7878ae"
+storage_version_token = "1795753690679733"
+content_type = "text/csv"
