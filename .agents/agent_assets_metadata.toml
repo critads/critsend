@@ -259,3 +259,17 @@ mtime_ms = 1795753681191
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/1d03b091-4e49-4669-a938-90c046543546/209feaac-e21b-4bdb-ba75-39d36b7878ae"
 storage_version_token = "1795753690679733"
 content_type = "text/csv"
+
+[[outputs]]
+id = "qelpIHVov07CDZODfMrvG"
+uri = "file://generated-artifacts/dedyves-import/doublons-emails_TAG_DEDYVES.csv"
+type = "table"
+title = "CSV d’import — Tag DEDYVES"
+description = "31 286 adresses uniques, format email;tags, avec DEDYVES sur chaque ligne."
+logical_id = "4dcb14a4-b274-4a12-b98c-65fe46a33e8a"
+content_hash = "sha256:efb0d2d8e5b4fc57fa2d90d358a9362b26d3c176b59880889490b09f119a9de9"
+size = 1045686
+mtime_ms = 1796101880368
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:66313214-58a1-4295-9030-8d2019d97958/4dcb14a4-b274-4a12-b98c-65fe46a33e8a/6802a396-c743-4c73-8029-6f5f3a133ade"
+storage_version_token = "1796101889215395"
+content_type = "text/csv"
