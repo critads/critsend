@@ -299,7 +299,7 @@ projection shown to the operator is computed by the server. Model provenance
 # 1. Add the key (and, optionally, the model / tuning knobs — see .env.example)
 cat >> .env <<'EOF'
 ANTHROPIC_API_KEY=sk-ant-...
-# SMART_SEGMENT_MODEL=claude-sonnet-4-5
+# SMART_SEGMENT_MODEL=claude-sonnet-4-6
 EOF
 
 # 2. Apply the schema (table smart_segment_analyses — migration 0006). The web

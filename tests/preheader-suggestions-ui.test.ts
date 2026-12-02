@@ -8,7 +8,7 @@ import { PreheaderSuggestionList, PreheaderSuggestions } from "../client/src/com
 import type { PreheaderSuggestionsResponse } from "../shared/preheader-suggestions";
 
 const result: PreheaderSuggestionsResponse = {
-  model: "claude-sonnet-4-5",
+  model: "claude-sonnet-4-6",
   language: "fr",
   imagesAnalyzed: 6,
   notes: ["Newsletter longue : seule la première partie du texte a été analysée."],

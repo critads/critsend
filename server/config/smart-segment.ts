@@ -18,7 +18,9 @@ function envInt(name: string, fallback: number, min: number, max = Number.MAX_SA
   return Math.min(max, Math.max(min, parsed));
 }
 
-export const SMART_SEGMENT_DEFAULT_MODEL = "claude-sonnet-4-5";
+// Sonnet 4.5 retired on 2026-11-30. 4.6 retains compatibility with
+// this client's sampling parameters, vision and web-search requests.
+export const SMART_SEGMENT_DEFAULT_MODEL = "claude-sonnet-4-6";
 // v2 (task #315): 1 to 3 segments, mandatory « with similar brands » segment
 // when similar_refs_* blocks exist.
 // v3 (task #336): that last segment is made of similar_refs_* blocks ONLY
