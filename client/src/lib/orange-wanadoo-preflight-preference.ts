@@ -1,14 +1,14 @@
 const STORAGE_KEY = "crit-send:orange-wanadoo-preflight-enabled";
 const CHANGE_EVENT = "orange-wanadoo-preflight-preference-change";
 
-let inMemoryValue = false;
+let inMemoryValue = true;
 
 function readPreference(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined") return true;
 
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    inMemoryValue = stored === "true";
+    inMemoryValue = stored !== "false";
   } catch {
     // Keep the last in-memory value if storage is unavailable.
   }

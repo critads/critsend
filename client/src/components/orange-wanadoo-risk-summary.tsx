@@ -65,7 +65,7 @@ export function OrangeWanadooRiskSummary({
   const preflightEnabled = useSyncExternalStore(
     subscribeToOrangeWanadooPreflightPreference,
     getOrangeWanadooPreflightPreference,
-    () => false,
+    () => true,
   );
   const { data, isLoading, isError } = useQuery<OrangeWanadooPreflight>({
     queryKey: ["/api/campaigns", campaignId, "orange-wanadoo-preflight", preflightEnabled],

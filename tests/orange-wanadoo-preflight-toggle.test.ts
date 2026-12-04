@@ -25,8 +25,8 @@ describe("optional Orange/Wanadoo audience preflight", () => {
     vi.clearAllMocks();
   });
 
-  it("defaults off without loading storage or acquiring a database connection", async () => {
-    expect(await campaignRiskPreflight({ campaignId: "existing-campaign" }))
+  it("explicit opt-out avoids loading storage or acquiring a database connection", async () => {
+    expect(await campaignRiskPreflight({ campaignId: "existing-campaign", enabled: false }))
       .toEqual({ enabled: false, mode: "disabled" });
     expect(await campaignRiskPreflight({
       segmentIds: ["segment"], excludeSegmentIds: ["excluded"], enabled: false,
@@ -38,7 +38,7 @@ describe("optional Orange/Wanadoo audience preflight", () => {
     expect(mocks.query).not.toHaveBeenCalled();
   });
 
-  it("runs the real audience analysis only with explicit opt-in", async () => {
+  it.each([undefined, true])("runs the real audience analysis with enabled=%s", async (enabled) => {
     mocks.getCampaign.mockResolvedValue({
       segmentIds: ["segment"], excludeSegmentIds: ["excluded"],
     });
@@ -46,7 +46,7 @@ describe("optional Orange/Wanadoo audience preflight", () => {
       { id: "subscriber", email: "reader@orange.fr" },
     ]);
     mocks.query.mockResolvedValue({ rows: [] });
-    const result = await campaignRiskPreflight({ campaignId: "campaign", enabled: true });
+    const result = await campaignRiskPreflight({ campaignId: "campaign", enabled });
     expect(result).toMatchObject({ enabled: true, countsByTier: { safe: 1 } });
     expect(mocks.getSubscribersForSegmentsCursor)
       .toHaveBeenCalledWith(["segment"], 10_000, undefined, ["excluded"], true);

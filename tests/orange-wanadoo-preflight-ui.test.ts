@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const state = vi.hoisted(() => ({
-  enabled: false,
+  enabled: true,
   useQuery: vi.fn(),
   apiRequest: vi.fn(),
 }));
@@ -23,11 +23,12 @@ import { OrangeWanadooRiskSummary } from "../client/src/components/orange-wanado
 describe("Orange/Wanadoo optional preflight panel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.enabled = false;
+    state.enabled = true;
     state.useQuery.mockReturnValue({ data: undefined, isLoading: false, isError: false });
   });
 
-  it("does not request an audience analysis by default, even with an existing report", () => {
+  it("does not request an audience analysis when explicitly switched off", () => {
+    state.enabled = false;
     const html = renderToStaticMarkup(createElement(OrangeWanadooRiskSummary, {
       campaignId: "campaign",
       preflight: { mode: "observe", total: 100, projectedRate: 0.001 },
@@ -40,8 +41,7 @@ describe("Orange/Wanadoo optional preflight panel", () => {
     expect(html).toContain('type="checkbox"');
   });
 
-  it("explicitly opts in and forwards cancellation when switched on", async () => {
-    state.enabled = true;
+  it("requests the analysis by default and forwards cancellation", async () => {
     state.apiRequest.mockResolvedValue({ json: async () => ({ enabled: true, mode: "observe" }) });
     renderToStaticMarkup(createElement(OrangeWanadooRiskSummary, { campaignId: "campaign" }));
     const options = state.useQuery.mock.calls[0][0];

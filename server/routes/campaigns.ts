@@ -586,7 +586,7 @@ export function registerCampaignRoutes(app: Express, helpers: {
     try {
       const summary = await campaignRiskPreflight({
         campaignId: req.params.id,
-        enabled: req.query.enabled === "true",
+        enabled: req.query.enabled !== "false",
       });
       if (!summary) return res.status(404).json({ error: "Campaign not found" });
       res.json(summary);
@@ -622,7 +622,7 @@ export function registerCampaignRoutes(app: Express, helpers: {
       res.json(await campaignRiskPreflight({
         segmentIds,
         excludeSegmentIds,
-        enabled: req.body?.enabled === true,
+        enabled: req.body?.enabled !== false,
       }));
     } catch (error) {
       logger.error("Orange/Wanadoo segment preflight failed:", error);

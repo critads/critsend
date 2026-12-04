@@ -139,9 +139,9 @@ export async function campaignRiskPreflight(input: {
   excludeSegmentIds?: string[];
   enabled?: boolean;
 }) {
-  // Optional editor analysis, NOT the send-time enforcement policy. Require
-  // explicit opt-in before importing storage or reading any audience rows.
-  if (input.enabled !== true) {
+  // Editor analysis defaults on, independently of send-time enforcement.
+  // An explicit opt-out must avoid loading storage or reading audience rows.
+  if (input.enabled === false) {
     return { enabled: false as const, mode: "disabled" as const };
   }
   const [{ storage }, { pool }] = await Promise.all([import("../storage"), import("../db")]);
