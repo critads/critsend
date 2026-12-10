@@ -47,6 +47,7 @@ import { SegmentSuggestions } from "@/components/campaign-wizard/segment-suggest
 import { SmartSegmentAssistant } from "@/components/campaign-wizard/smart-segment-assistant";
 import { ExternalImagesAlert } from "@/components/campaign-wizard/external-images-alert";
 import { OrangeWanadooRiskSummary } from "@/components/orange-wanadoo-risk-summary";
+import { AcquisitionPoolPanel } from "@/components/campaign-wizard/acquisition-pool-panel";
 import {
   withBaseHref,
   steps,
@@ -88,6 +89,8 @@ const sendingSpeeds = [
 
 type CampaignFormData = Partial<InsertCampaign> & {
   prioritizeActiveClickers: boolean;
+  acquisitionPoolEnabled: boolean;
+  acquisitionPoolPercent: number;
   excludeSegmentIds: string[];
 };
 
@@ -127,6 +130,8 @@ export default function CampaignNew() {
     stepSendLimit: null,
     // Enabled for new campaigns; the user can still disable it.
     prioritizeActiveClickers: true,
+    acquisitionPoolEnabled: false,
+    acquisitionPoolPercent: 1,
   });
   const segmentIds: string[] = (formData as any).segmentIds ?? (formData.segmentId ? [formData.segmentId] : []);
   const excludeSegmentIds = formData.excludeSegmentIds;
@@ -1222,6 +1227,19 @@ export default function CampaignNew() {
                 />
               </div>
             </div>
+
+            <AcquisitionPoolPanel
+              enabled={!!formData.acquisitionPoolEnabled}
+              percent={formData.acquisitionPoolPercent ?? 1}
+              onEnabledChange={(value) => updateField("acquisitionPoolEnabled", value)}
+              onPercentChange={(value) => updateField("acquisitionPoolPercent", value)}
+              segmentIds={segmentIds}
+              excludeSegmentIds={formData.excludeSegmentIds ?? []}
+              campaignName={formData.name}
+              clickTag={formData.clickTag}
+              openTag={formData.openTag}
+              unsubscribeTag={formData.unsubscribeTag}
+            />
 
             {/* Step-by-step sending (Task #242): optional per-campaign limit.
                 When set, the campaign auto-pauses after X emails are

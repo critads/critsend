@@ -303,6 +303,18 @@ async function markSubscribers(ids: string[]): Promise<number> {
       [batch, BOT_OPENER_REF],
     );
     marked += Number(result.rows[0]?.marked ?? 0);
+    if (batch.length > 0) {
+      try {
+        const { processAcquisitionPoolNegativeSignals } = await import("./acquisition-pool-selector");
+        await processAcquisitionPoolNegativeSignals(
+          batch.map((subscriberId) => ({ subscriberId })),
+          "del_marked",
+          pool,
+        );
+      } catch (err: any) {
+        logger.warn(`[BOT_OPENER] acquisition pool DEL exit hook failed (non-fatal): ${err?.message || err}`);
+      }
+    }
   }
   return marked;
 }

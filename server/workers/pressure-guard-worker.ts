@@ -1828,6 +1828,20 @@ export async function drainCampaign(campaignId: string): Promise<void> {
     `);
   });
 
+  if (sentTransitioned > 0 || failedTransitioned > 0 || ambiguousTransitioned > 0) {
+    import("../services/acquisition-pool-selector")
+      .then(({ recordAcquisitionPoolSendOutcomes }) =>
+        recordAcquisitionPoolSendOutcomes(
+          campaignId,
+          successIds,
+          [...failedIds, ...(guardOn ? ambiguousIds : [])],
+        ),
+      )
+      .catch((err: any) => {
+        logger.warn(`[PRESSURE_GUARD_WORKER] Acquisition pool outcome sync failed for ${campaignId} (non-fatal): ${err?.message || err}`);
+      });
+  }
+
   if (sentTransitioned > 0) {
     try { pressureGuardSentAfterDeferTotal.inc({ campaign_id: campaignId }, sentTransitioned); } catch {}
   }

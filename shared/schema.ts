@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, integer, boolean, timestamp, jsonb, index, uniqueIndex, date, bigint, bigserial, check, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, boolean, timestamp, jsonb, index, uniqueIndex, date, bigint, bigserial, check, primaryKey, doublePrecision, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -488,6 +488,14 @@ export const campaigns = pgTable("campaigns", {
   // campaign. Subscriber membership remains dynamic, but a segment refresh
   // cannot change the selected affinity refs during a resume.
   similaritySnapshot: jsonb("similarity_snapshot").default(sql`'{}'::jsonb`),
+  // Optional acquisition pool injection (opt-in per campaign, default OFF,
+  // default 1% of main audience). Snapshot reservation runs atomically once
+  // per campaign and is tracked via acquisition_pool_sends.
+  acquisitionPoolEnabled: boolean("acquisition_pool_enabled").notNull().default(false),
+  acquisitionPoolPercent: doublePrecision("acquisition_pool_percent").notNull().default(1),
+  acquisitionPoolReservedCount: integer("acquisition_pool_reserved_count").notNull().default(0),
+  acquisitionPoolPhase: varchar("acquisition_pool_phase", { length: 16 }),
+  acquisitionPoolCursorId: varchar("acquisition_pool_cursor_id", { length: 36 }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   startedAt: timestamp("started_at"),
   completedAt: timestamp("completed_at"),
@@ -1108,6 +1116,9 @@ export const insertCampaignSchema = createInsertSchema(campaigns).omit({
   warmCursorId: true,
   warmAudienceExhaustedAt: true,
   similaritySnapshot: true,
+  acquisitionPoolReservedCount: true,
+  acquisitionPoolPhase: true,
+  acquisitionPoolCursorId: true,
   createdAt: true,
   startedAt: true,
   completedAt: true,
@@ -1143,6 +1154,8 @@ export const insertCampaignSchema = createInsertSchema(campaigns).omit({
     z.coerce.number().int().min(1, "Step send limit must be at least 1").nullable().optional()
   ),
   prioritizeActiveClickers: z.boolean().optional(),
+  acquisitionPoolEnabled: z.boolean().optional(),
+  acquisitionPoolPercent: z.coerce.number().min(0.1).max(50).optional(),
 });
 
 export const insertCampaignDraftSchema = createInsertSchema(campaigns).omit({
@@ -1165,6 +1178,9 @@ export const insertCampaignDraftSchema = createInsertSchema(campaigns).omit({
   warmCursorId: true,
   warmAudienceExhaustedAt: true,
   similaritySnapshot: true,
+  acquisitionPoolReservedCount: true,
+  acquisitionPoolPhase: true,
+  acquisitionPoolCursorId: true,
   createdAt: true,
   startedAt: true,
   completedAt: true,
@@ -1200,6 +1216,8 @@ export const insertCampaignDraftSchema = createInsertSchema(campaigns).omit({
     z.coerce.number().int().min(1, "Step send limit must be at least 1").nullable().optional()
   ),
   prioritizeActiveClickers: z.boolean().optional(),
+  acquisitionPoolEnabled: z.boolean().optional(),
+  acquisitionPoolPercent: z.coerce.number().min(0.1).max(50).optional(),
 });
 
 export const updateCampaignDraftSchema = z.object({
@@ -1241,6 +1259,8 @@ export const updateCampaignDraftSchema = z.object({
   clickTag: z.preprocess((v) => (v === "" ? null : v), z.string().nullable().optional()),
   unsubscribeTag: z.preprocess((v) => (v === "" ? null : v), z.string().nullable().optional()),
   prioritizeActiveClickers: z.boolean().optional(),
+  acquisitionPoolEnabled: z.boolean().optional(),
+  acquisitionPoolPercent: z.coerce.number().min(0.1).max(50).optional(),
   // Auto-resend to openers — set on the parent in the wizard.
   // Delay range is 1h-168h (= 7 days) per product spec.
   followUpEnabled: z.boolean().optional(),

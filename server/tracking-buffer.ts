@@ -1071,6 +1071,19 @@ async function processSideEffects(
         }
       }
     }
+    try {
+      const { processAcquisitionPoolOpens } = await import("./services/acquisition-pool-selector");
+      await processAcquisitionPoolOpens(
+        events.map((ev) => ({
+          campaignId: ev.campaignId,
+          subscriberId: ev.subscriberId,
+          ipAddress: ev.ctx?.ipAddress ?? null,
+        })),
+        flushPool,
+      );
+    } catch (err: any) {
+      logger.error(`[TRACKING BUFFER] acquisition pool open hook failed (non-fatal): ${err?.message || err}`);
+    }
     return;
   }
 
@@ -1091,6 +1104,20 @@ async function processSideEffects(
             .catch(() => {});
         }
       }
+    }
+    try {
+      const { processAcquisitionPoolClicks } = await import("./services/acquisition-pool-selector");
+      await processAcquisitionPoolClicks(
+        events.map((ev) => ({
+          campaignId: ev.campaignId,
+          subscriberId: ev.subscriberId,
+          ipAddress: ev.ctx?.ipAddress ?? null,
+          clickTag: ev.clickTag ?? null,
+        })),
+        flushPool,
+      );
+    } catch (err: any) {
+      logger.error(`[TRACKING BUFFER] acquisition pool click hook failed (non-fatal): ${err?.message || err}`);
     }
     return;
   }
@@ -1153,6 +1180,16 @@ async function processSideEffects(
       storage
         .enqueueTagOperation(ev.subscriberId, ev.unsubscribeTag, "unsubscribe", ev.campaignId)
         .catch((err) => logger.error(`[TRACKING BUFFER] enqueue ${type} tag failed: ${err?.message || err}`));
+    }
+    try {
+      const { processAcquisitionPoolNegativeSignals } = await import("./services/acquisition-pool-selector");
+      await processAcquisitionPoolNegativeSignals(
+        events.map((ev) => ({ campaignId: ev.campaignId, subscriberId: ev.subscriberId })),
+        type === "complaint" ? "complaint" : "unsubscribed",
+        flushPool,
+      );
+    } catch (err: any) {
+      logger.error(`[TRACKING BUFFER] acquisition pool ${type} hook failed (non-fatal): ${err?.message || err}`);
     }
   }
 }

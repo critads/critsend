@@ -1235,6 +1235,12 @@ export function registerCampaignRoutes(app: Express, helpers: {
         delete normalizedBody.warm_audience_exhausted_at;
         delete normalizedBody.similarity_snapshot;
         delete normalizedBody.step_execution_version;
+        delete normalizedBody.acquisitionPoolReservedCount;
+        delete normalizedBody.acquisitionPoolPhase;
+        delete normalizedBody.acquisitionPoolCursorId;
+        delete normalizedBody.acquisition_pool_reserved_count;
+        delete normalizedBody.acquisition_pool_phase;
+        delete normalizedBody.acquisition_pool_cursor_id;
         if ('mtaId' in normalizedBody && !normalizedBody.mtaId) {
           normalizedBody.mtaId = null;
         }
@@ -1262,6 +1268,8 @@ export function registerCampaignRoutes(app: Express, helpers: {
             z.coerce.number().int().min(1, "Step send limit must be at least 1").nullable().optional()
           ),
           prioritizeActiveClickers: z.boolean().optional(),
+          acquisitionPoolEnabled: z.boolean().optional(),
+          acquisitionPoolPercent: z.coerce.number().min(0.1).max(50).optional(),
         });
         const fu = nonDraftPatchSchema.parse({
           followUpEnabled: normalizedBody.followUpEnabled,
@@ -1269,12 +1277,16 @@ export function registerCampaignRoutes(app: Express, helpers: {
           followUpSubject: normalizedBody.followUpSubject,
           stepSendLimit: 'stepSendLimit' in normalizedBody ? normalizedBody.stepSendLimit : undefined,
           prioritizeActiveClickers: normalizedBody.prioritizeActiveClickers,
+          acquisitionPoolEnabled: normalizedBody.acquisitionPoolEnabled,
+          acquisitionPoolPercent: normalizedBody.acquisitionPoolPercent,
         });
         if (fu.followUpEnabled !== undefined) normalizedBody.followUpEnabled = fu.followUpEnabled;
         if (fu.followUpDelayHours !== undefined) normalizedBody.followUpDelayHours = fu.followUpDelayHours;
         if (fu.followUpSubject !== undefined) normalizedBody.followUpSubject = fu.followUpSubject;
         if ('stepSendLimit' in normalizedBody) normalizedBody.stepSendLimit = fu.stepSendLimit ?? null;
         if (fu.prioritizeActiveClickers !== undefined) normalizedBody.prioritizeActiveClickers = fu.prioritizeActiveClickers;
+        if (fu.acquisitionPoolEnabled !== undefined) normalizedBody.acquisitionPoolEnabled = fu.acquisitionPoolEnabled;
+        if (fu.acquisitionPoolPercent !== undefined) normalizedBody.acquisitionPoolPercent = fu.acquisitionPoolPercent;
       }
 
       if (
@@ -1283,6 +1295,15 @@ export function registerCampaignRoutes(app: Express, helpers: {
         && (existingCampaign.startedAt || existingCampaign.warmPhase)
       ) {
         return res.status(409).json({ error: "Active-clicker priority cannot be changed after campaign launch" });
+      }
+      if (
+        (
+          ("acquisitionPoolEnabled" in normalizedBody && normalizedBody.acquisitionPoolEnabled !== (existingCampaign as any).acquisitionPoolEnabled)
+          || ("acquisitionPoolPercent" in normalizedBody && normalizedBody.acquisitionPoolPercent !== (existingCampaign as any).acquisitionPoolPercent)
+        )
+        && (existingCampaign.startedAt || (existingCampaign as any).acquisitionPoolPhase)
+      ) {
+        return res.status(409).json({ error: "Acquisition pool settings cannot be changed after campaign launch" });
       }
 
       if (normalizedBody.scheduledAt && typeof normalizedBody.scheduledAt === 'string') {
@@ -2271,9 +2292,13 @@ export function registerCampaignRoutes(app: Express, helpers: {
         "started_at", "completed_at", "first_send_at", "last_send_at", "sent_count", "pending_count", "failed_count",
         "deferred_count", "skipped_pressure_count", "snowball_throttled_count", "aged_forced_count",
         "step_processed_count", "step_cursor_id", "step_execution_version", "pause_reason", "retry_until", "auto_retry_count",
+        "acquisitionPoolReservedCount", "acquisitionPoolPhase", "acquisitionPoolCursorId",
+        "acquisition_pool_reserved_count", "acquisition_pool_phase", "acquisition_pool_cursor_id",
       ]) delete updateData[field];
       const sendOptionsSchema = z.object({
         prioritizeActiveClickers: z.boolean().optional(),
+        acquisitionPoolEnabled: z.boolean().optional(),
+        acquisitionPoolPercent: z.coerce.number().min(0.1).max(50).optional(),
         stepSendLimit: z.preprocess(
           (v) => (v === "" || v === null || v === undefined ? null : v),
           z.coerce.number().int().min(1, "Step send limit must be at least 1").nullable().optional(),
@@ -2281,11 +2306,19 @@ export function registerCampaignRoutes(app: Express, helpers: {
       });
       const sendOptions = sendOptionsSchema.safeParse({
         prioritizeActiveClickers: updateData.prioritizeActiveClickers,
+        acquisitionPoolEnabled: updateData.acquisitionPoolEnabled,
+        acquisitionPoolPercent: updateData.acquisitionPoolPercent,
         stepSendLimit: Object.prototype.hasOwnProperty.call(updateData, "stepSendLimit") ? updateData.stepSendLimit : undefined,
       });
       if (!sendOptions.success) return res.status(400).json({ error: sendOptions.error.errors });
       if (sendOptions.data.prioritizeActiveClickers !== undefined) {
         updateData.prioritizeActiveClickers = sendOptions.data.prioritizeActiveClickers;
+      }
+      if (sendOptions.data.acquisitionPoolEnabled !== undefined) {
+        updateData.acquisitionPoolEnabled = sendOptions.data.acquisitionPoolEnabled;
+      }
+      if (sendOptions.data.acquisitionPoolPercent !== undefined) {
+        updateData.acquisitionPoolPercent = sendOptions.data.acquisitionPoolPercent;
       }
       if (Object.prototype.hasOwnProperty.call(updateData, "stepSendLimit")) {
         updateData.stepSendLimit = sendOptions.data.stepSendLimit ?? null;

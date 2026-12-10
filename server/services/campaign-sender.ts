@@ -27,6 +27,13 @@ import { prioritizeFinalizationDurabilityError } from "./campaign-job-error-poli
 import { runAfterDurableFinalization } from "./step-durability";
 import { classifyAudienceBatch } from "./orange-wanadoo-risk";
 import {
+  checkpointCampaignAcquisitionPool,
+  getCampaignAcquisitionPoolRecipientsCursor,
+  recordAcquisitionPoolSendOutcomes,
+  reserveAcquisitionPoolForCampaign,
+  resolveCampaignBrandKey,
+} from "./acquisition-pool-selector";
+import {
   CAMPAIGN_PRESSURE_FORCE_AFTER_HOURS,
   isCampaignPressureDeadlineReached,
 } from "./pressure-guard";
@@ -406,8 +413,10 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
   const similaritySnapshot = isFollowUp
     ? {}
     : await storage.freezeCampaignSimilaritySnapshot(campaignId);
-  let audiencePhase: "warm" | "normal" = "normal";
+  let audiencePhase: "warm" | "normal" | "acquisition_pool" = "normal";
   let warmCursorId: string | undefined;
+  let acquisitionPoolPending = false;
+  const acquisitionPoolEnabled = Boolean(!isFollowUp && (campaign as any).acquisitionPoolEnabled);
   if (isFollowUp) {
     total = await storage.countOpenersForParentCampaign(campaign.parentCampaignId!);
   } else if (campaign.prioritizeActiveClickers) {
@@ -444,6 +453,22 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
     logger.info(`${logPrefix} Segment '${campaign.segmentId}' minus exclusion(s) '${campaignExcludeSegmentIds.join("', '")}' — ${total} subscribers eligible`);
   } else {
     logger.info(`${logPrefix} Segment '${campaign.segmentId}' has ${total} subscribers`);
+  }
+
+  if (acquisitionPoolEnabled && (campaign as any).acquisitionPoolPhase !== "done") {
+    const poolPercent = Number((campaign as any).acquisitionPoolPercent ?? 1);
+    const { brandKey } = resolveCampaignBrandKey(campaign);
+    const poolRes = await reserveAcquisitionPoolForCampaign({
+      campaignId,
+      mainAudienceCount: total,
+      percent: poolPercent,
+      brandKey,
+    });
+    if (poolRes.reservedCount > 0) {
+      acquisitionPoolPending = true;
+      total += poolRes.reservedCount;
+      logger.info(`${logPrefix} Acquisition pool active: ${poolRes.reservedCount} reserved (${poolPercent}%, alreadyReserved=${poolRes.alreadyReserved})`);
+    }
   }
 
   if (total === 0) {
@@ -590,6 +615,7 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
          AND (
            (${audiencePhase} = 'warm' AND warm_phase = 'warm')
            OR (${audiencePhase} = 'normal' AND (NOT prioritize_active_clickers OR warm_phase = 'normal'))
+           OR (${audiencePhase} = 'acquisition_pool')
          )
        RETURNING id
     `);
@@ -629,6 +655,11 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
           shouldStop = true;
           return;
         }
+      } else if (audiencePhase === "acquisition_pool") {
+        durableStepProcessedCount = stepProcessedCount;
+        await checkpointCampaignAcquisitionPool(campaignId, cursorId ?? null, "pending").catch((e: any) => {
+          logger.warn(`${logPrefix} [STEP] Acquisition pool checkpoint failed (non-fatal): ${e?.message || e}`);
+        });
       } else {
         stepDurableCursorId = cursorId;
         durableStepProcessedCount = stepProcessedCount;
@@ -724,6 +755,15 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
         logger.error(`${logPrefix} Bulk finalize failed, entering tiered fallback: ${err.message}`);
         await tieredFinalizeFallback(campaignId, successBatch, failedBatch, logPrefix, err, ambiguousBatch);
       }
+      if (acquisitionPoolEnabled) {
+        recordAcquisitionPoolSendOutcomes(
+          campaignId,
+          successBatch,
+          [...failedBatch, ...ambiguousBatch],
+        ).catch((e: any) => {
+          logger.warn(`${logPrefix} Acquisition pool outcome sync failed (non-fatal): ${e?.message || e}`);
+        });
+      }
       lastFlushTime = Date.now();
     };
 
@@ -755,6 +795,15 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
       } catch (err: any) {
         logger.error(`${logPrefix} Async flush failed, entering tiered fallback: ${err.message}`);
         await tieredFinalizeFallback(campaignId, successBatch, failedBatch, logPrefix, err, ambiguousBatch);
+      }
+      if (acquisitionPoolEnabled) {
+        recordAcquisitionPoolSendOutcomes(
+          campaignId,
+          successBatch,
+          [...failedBatch, ...ambiguousBatch],
+        ).catch((e: any) => {
+          logger.warn(`${logPrefix} Acquisition pool outcome sync failed (non-fatal): ${e?.message || e}`);
+        });
       }
       lastFlushTime = Date.now();
       flushPromise = null;
@@ -819,6 +868,9 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
   function fetchAudienceBatch(cursor: string | undefined): Promise<Subscriber[]> {
     if (audiencePhase === "warm") {
       return storage.getCampaignWarmRecipientsCursor(campaignId, BATCH_SIZE, cursor);
+    }
+    if (audiencePhase === "acquisition_pool") {
+      return getCampaignAcquisitionPoolRecipientsCursor(campaignId, BATCH_SIZE, cursor);
     }
     if (isFollowUp) {
       return storage.getOpenersForParentCampaignCursor(campaign!.parentCampaignId!, BATCH_SIZE, cursor);
@@ -986,6 +1038,20 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
           logger.info(`${logPrefix} Warm-start phase exhausted; switching durably to normal audience order`);
           continue;
         }
+        if (audiencePhase === "normal" && acquisitionPoolPending) {
+          audiencePhase = "acquisition_pool";
+          cursorId = (campaign as any).acquisitionPoolCursorId ?? undefined;
+          prefetchPromise = null;
+          logger.info(`${logPrefix} Normal audience exhausted; switching to reserved acquisition pool snapshot`);
+          continue;
+        }
+        if (audiencePhase === "acquisition_pool") {
+          await checkpointCampaignAcquisitionPool(campaignId, cursorId ?? null, "done").catch((e: any) => {
+            logger.warn(`${logPrefix} Acquisition pool done checkpoint failed (non-fatal): ${e?.message || e}`);
+          });
+          acquisitionPoolPending = false;
+          logger.info(`${logPrefix} Acquisition pool snapshot exhausted`);
+        }
         if (campaign.prioritizeActiveClickers) {
           const exhausted = await storage.markCampaignWarmAudienceExhausted(
             campaignId,
@@ -1064,6 +1130,11 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
             shouldStop = true;
             break;
           }
+        } else if (audiencePhase === "acquisition_pool") {
+          durableStepProcessedCount = stepProcessedCount;
+          await checkpointCampaignAcquisitionPool(campaignId, cursorId ?? null, "pending").catch((e: any) => {
+            logger.warn(`${logPrefix} Acquisition pool checkpoint failed after risk filtering (non-fatal): ${e?.message || e}`);
+          });
         } else {
           stepDurableCursorId = cursorId;
           durableStepProcessedCount = stepProcessedCount;
@@ -1140,6 +1211,10 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
               shouldStop = true;
               break;
             }
+          } else if (audiencePhase === "acquisition_pool") {
+            await checkpointCampaignAcquisitionPool(campaignId, cursorId ?? null, "pending").catch((e: any) => {
+              logger.warn(`${logPrefix} Acquisition pool checkpoint failed on skipped batch (non-fatal): ${e?.message || e}`);
+            });
           } else {
             stepDurableCursorId = cursorId;
             if (!await persistStepCount()) break;
@@ -1314,6 +1389,11 @@ export async function processCampaignInternal(campaignId: string, jobId?: string
           shouldStop = true;
           break;
         }
+      } else if (audiencePhase === "acquisition_pool") {
+        durableStepProcessedCount = stepProcessedCount;
+        await checkpointCampaignAcquisitionPool(campaignId, cursorId ?? null, "pending").catch((e: any) => {
+          logger.warn(`${logPrefix} Acquisition pool batch checkpoint failed (non-fatal): ${e?.message || e}`);
+        });
       } else {
         stepDurableCursorId = cursorId;
         durableStepProcessedCount = stepProcessedCount;

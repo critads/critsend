@@ -46,6 +46,7 @@ import { SegmentSuggestions } from "@/components/campaign-wizard/segment-suggest
 import { SmartSegmentAssistant } from "@/components/campaign-wizard/smart-segment-assistant";
 import { ExternalImagesAlert } from "@/components/campaign-wizard/external-images-alert";
 import { OrangeWanadooRiskSummary } from "@/components/orange-wanadoo-risk-summary";
+import { AcquisitionPoolPanel } from "@/components/campaign-wizard/acquisition-pool-panel";
 import {
   withBaseHref,
   steps,
@@ -86,6 +87,8 @@ const sendingSpeeds = [
 
 type CampaignFormData = Partial<InsertCampaign> & {
   prioritizeActiveClickers: boolean;
+  acquisitionPoolEnabled: boolean;
+  acquisitionPoolPercent: number;
   excludeSegmentIds: string[];
 };
 
@@ -121,6 +124,8 @@ export default function CampaignEdit() {
     followUpDelayHours: 36,
     // Prioritize recent clickers at the start of a send. Opt-in by default.
     prioritizeActiveClickers: false,
+    acquisitionPoolEnabled: false,
+    acquisitionPoolPercent: 1,
   });
   const segmentIds: string[] = (formData as any).segmentIds ?? (formData.segmentId ? [formData.segmentId] : []);
   const excludeSegmentIds = formData.excludeSegmentIds;
@@ -194,6 +199,8 @@ export default function CampaignEdit() {
         followUpEnabled: campaign.followUpEnabled ?? false,
         followUpDelayHours: campaign.followUpDelayHours ?? 36,
         prioritizeActiveClickers: (campaign as Campaign & { prioritizeActiveClickers?: boolean }).prioritizeActiveClickers ?? false,
+        acquisitionPoolEnabled: (campaign as Campaign & { acquisitionPoolEnabled?: boolean }).acquisitionPoolEnabled ?? false,
+        acquisitionPoolPercent: (campaign as Campaign & { acquisitionPoolPercent?: number }).acquisitionPoolPercent ?? 1,
         // Step-by-step sending (Task #242)
         stepSendLimit: (campaign as any).stepSendLimit ?? null,
       } as any);
@@ -1336,6 +1343,21 @@ export default function CampaignEdit() {
                 />
               </div>
             </div>
+
+            <AcquisitionPoolPanel
+              enabled={!!formData.acquisitionPoolEnabled}
+              percent={formData.acquisitionPoolPercent ?? 1}
+              onEnabledChange={(value) => updateField("acquisitionPoolEnabled", value)}
+              onPercentChange={(value) => updateField("acquisitionPoolPercent", value)}
+              segmentIds={segmentIds}
+              excludeSegmentIds={formData.excludeSegmentIds ?? []}
+              campaignId={campaignId}
+              campaignName={formData.name}
+              clickTag={formData.clickTag}
+              openTag={formData.openTag}
+              unsubscribeTag={formData.unsubscribeTag}
+              disabled={Boolean(campaign?.startedAt)}
+            />
 
             {/* Step-by-step sending (Task #242) */}
             <div className="space-y-3 rounded-lg border p-4">

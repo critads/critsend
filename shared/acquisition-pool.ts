@@ -115,3 +115,65 @@ export interface AcquisitionPoolImportResult {
   skippedInvalidCount: number;
   skippedDuplicateInFileCount: number;
 }
+
+export const simulateAcquisitionPoolSchema = z.object({
+  segmentIds: z.array(z.string().min(1)).default([]),
+  excludeSegmentIds: z.array(z.string().min(1)).default([]),
+  percent: z.coerce.number().min(0.1).max(50).default(ACQUISITION_POOL_DEFAULTS.defaultCampaignPercent),
+  campaignId: z.string().optional(),
+  campaignName: z.string().optional(),
+  clickTag: z.string().nullable().optional(),
+  openTag: z.string().nullable().optional(),
+  unsubscribeTag: z.string().nullable().optional(),
+});
+
+export interface AcquisitionPoolSimulationSourceBreakdown {
+  sourceId: string;
+  sourceName: string;
+  eligibleCount: number;
+  selectedCount: number;
+}
+
+export interface AcquisitionPoolSimulationExclusions {
+  pausedSource: number;
+  cooldown72h: number;
+  weeklyCap2in7d: number;
+  brandAlreadySent: number;
+  attemptsExhausted: number;
+  window60dExpired: number;
+  suppressedOrBlocked: number;
+}
+
+export interface AcquisitionPoolSimulationResult {
+  mainAudienceCount: number;
+  percent: number;
+  targetCount: number;
+  brandKey: string | null;
+  eligibleCount: number;
+  selectedCount: number;
+  bySource: AcquisitionPoolSimulationSourceBreakdown[];
+  exclusionReasons: AcquisitionPoolSimulationExclusions;
+}
+
+export interface CampaignAcquisitionPoolSummary {
+  enabled: boolean;
+  percent: number;
+  reservedCount: number;
+  sentCount: number;
+  failedCount: number;
+  cancelledCount: number;
+  opensCount: number;
+  clicksCount: number;
+  qualifiedCount: number;
+  unsubscribesCount: number;
+  complaintsCount: number;
+  bouncesCount: number;
+  bySource: Array<{
+    sourceId: string;
+    sourceName: string;
+    reservedCount: number;
+    sentCount: number;
+    opensCount: number;
+    clicksCount: number;
+  }>;
+}

@@ -5,9 +5,11 @@ import { uploadToDisk, getUploadDirStatus, formatUploadDirError } from "../uploa
 import {
   ACQUISITION_POOL_MEMBER_STATUSES,
   createAcquisitionPoolSourceSchema,
+  simulateAcquisitionPoolSchema,
   updateAcquisitionPoolSourceStatusSchema,
   type AcquisitionPoolMemberStatus,
 } from "@shared/acquisition-pool";
+import { storage } from "../storage";
 import {
   createAcquisitionPoolSource,
   getAcquisitionPoolOverview,
@@ -16,6 +18,11 @@ import {
   importCsvFileToAcquisitionPoolSource,
   updateAcquisitionPoolSourceStatus,
 } from "../services/acquisition-pool";
+import {
+  getCampaignAcquisitionPoolSummary,
+  resolveCampaignBrandKey,
+  simulateAcquisitionPoolSelection,
+} from "../services/acquisition-pool-selector";
 
 export function registerAcquisitionPoolRoutes(
   app: Express,
@@ -30,6 +37,53 @@ export function registerAcquisitionPoolRoutes(
     } catch (error) {
       logger.error("[ACQUISITION_POOL] Failed to fetch overview:", error);
       res.status(500).json({ error: "Impossible de charger le vivier d'acquisition" });
+    }
+  });
+
+  app.post("/api/acquisition-pool/simulate", async (req: Request, res: Response) => {
+    try {
+      const parsed = simulateAcquisitionPoolSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          error: parsed.error.issues[0]?.message || "Paramètres de simulation invalides",
+        });
+      }
+      const { segmentIds, excludeSegmentIds, percent, campaignId, campaignName, clickTag, openTag, unsubscribeTag } = parsed.data;
+      const mainAudienceCount = segmentIds.length > 0
+        ? await storage.countSubscribersForSegments(segmentIds, excludeSegmentIds)
+        : 0;
+      const { brandKey } = resolveCampaignBrandKey({
+        clickTag,
+        openTag,
+        unsubscribeTag,
+        name: campaignName,
+      });
+      const simulation = await simulateAcquisitionPoolSelection({
+        mainAudienceCount,
+        percent,
+        brandKey,
+        campaignId: campaignId ?? null,
+      });
+      res.json(simulation);
+    } catch (error) {
+      logger.error("[ACQUISITION_POOL] Simulation failed:", error);
+      res.status(500).json({ error: "Impossible d'exécuter la simulation du vivier" });
+    }
+  });
+
+  app.get("/api/campaigns/:id/acquisition-pool", async (req: Request, res: Response) => {
+    try {
+      if (!validateId(req.params.id)) {
+        return res.status(400).json({ error: "Identifiant de campagne invalide" });
+      }
+      const summary = await getCampaignAcquisitionPoolSummary(req.params.id);
+      if (!summary) {
+        return res.status(404).json({ error: "Campagne introuvable" });
+      }
+      res.json(summary);
+    } catch (error) {
+      logger.error("[ACQUISITION_POOL] Failed to fetch campaign summary:", error);
+      res.status(500).json({ error: "Impossible de charger le résumé vivier de la campagne" });
     }
   });
 

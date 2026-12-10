@@ -196,6 +196,29 @@ async function flush(): Promise<void> {
       { op: "tag_soft_bounce", promise: bulkAddTagsViaTrackingPool(softBounceIds, ["bounce:soft"]),               successCount: softBounceIds.length, type: "soft_bounce" },
       { op: "insert_error_logs", promise: bulkInsertErrorLogs(errorRows), successCount: errorRows.length },
     ];
+    if (hardBounceIds.length > 0 || complaintIds.length > 0) {
+      const { processAcquisitionPoolNegativeSignals } = await import("./services/acquisition-pool-selector");
+      const hardBounceEvents = events
+        .filter((e) => e.type === "hard_bounce" && subscriberMap.has(e.email))
+        .map((e) => ({ campaignId: e.campaignId ?? null, subscriberId: subscriberMap.get(e.email)!.id }));
+      const complaintEvents = events
+        .filter((e) => e.type === "complaint" && subscriberMap.has(e.email))
+        .map((e) => ({ campaignId: e.campaignId ?? null, subscriberId: subscriberMap.get(e.email)!.id }));
+      if (hardBounceEvents.length > 0) {
+        subOps.push({
+          op: "acquisition_pool_hard_bounce",
+          promise: processAcquisitionPoolNegativeSignals(hardBounceEvents, "hard_bounce", flushPool),
+          successCount: hardBounceEvents.length,
+        });
+      }
+      if (complaintEvents.length > 0) {
+        subOps.push({
+          op: "acquisition_pool_complaint",
+          promise: processAcquisitionPoolNegativeSignals(complaintEvents, "complaint", flushPool),
+          successCount: complaintEvents.length,
+        });
+      }
+    }
     const results = await Promise.allSettled(subOps.map((s) => s.promise));
     results.forEach((r, i) => {
       const sub = subOps[i];

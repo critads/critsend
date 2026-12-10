@@ -36,6 +36,7 @@ import { CampaignProgress, computeProgressBreakdown } from "@/components/campaig
 import { formatParisDateTime } from "@/lib/paris-time";
 import { brandGuardNotice, brandGuardToast, campaignActionErrorMessage } from "@/lib/campaign-wizard";
 import { OrangeWanadooRiskSummary } from "@/components/orange-wanadoo-risk-summary";
+import { CampaignAcquisitionPoolCard } from "@/components/campaign-wizard/acquisition-pool-panel";
 
 interface SnowballStatus {
   deferred: number;
@@ -498,6 +499,7 @@ export default function CampaignDetail() {
       </Card>
 
       <OrangeWanadooRiskSummary campaignId={campaignId} />
+      <CampaignAcquisitionPoolCard campaignId={campaignId} />
 
       <StepPauseResults campaign={campaign} />
 

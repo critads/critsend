@@ -96,6 +96,27 @@ async function runAcquisitionPoolBootstrap(): Promise<void> {
       ON acquisition_pool_sends (source_id, status)
     `);
 
+    await client.query(`
+      ALTER TABLE campaigns
+      ADD COLUMN IF NOT EXISTS acquisition_pool_enabled boolean NOT NULL DEFAULT false
+    `);
+    await client.query(`
+      ALTER TABLE campaigns
+      ADD COLUMN IF NOT EXISTS acquisition_pool_percent double precision NOT NULL DEFAULT 1
+    `);
+    await client.query(`
+      ALTER TABLE campaigns
+      ADD COLUMN IF NOT EXISTS acquisition_pool_reserved_count integer NOT NULL DEFAULT 0
+    `);
+    await client.query(`
+      ALTER TABLE campaigns
+      ADD COLUMN IF NOT EXISTS acquisition_pool_phase varchar(16)
+    `);
+    await client.query(`
+      ALTER TABLE campaigns
+      ADD COLUMN IF NOT EXISTS acquisition_pool_cursor_id varchar(36)
+    `);
+
     await client.query("COMMIT");
     logger.info("[ACQUISITION_POOL] Schema ready");
   } catch (error) {
