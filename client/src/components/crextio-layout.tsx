@@ -48,6 +48,7 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const OVERFLOW_NAV: NavItem[] = [
+  { title: "Vivier d'acquisition", url: "/acquisition-pool" },
   { title: "Import", url: "/import" },
   { title: "Export", url: "/export" },
   { title: "Email Headers", url: "/headers" },

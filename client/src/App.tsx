@@ -23,6 +23,7 @@ import CampaignNew from "@/pages/campaign-new";
 import CampaignEdit from "@/pages/campaign-edit";
 import CampaignDetail from "@/pages/campaign-detail";
 import Import from "@/pages/import";
+import AcquisitionPool from "@/pages/acquisition-pool";
 import Export from "@/pages/export";
 import Analytics from "@/pages/analytics";
 import Headers from "@/pages/headers";
@@ -61,6 +62,7 @@ function Router() {
       <Route path="/campaigns/:id" component={CampaignDetail} />
       <Route path="/admin/pressure-queue" component={AdminPressureQueue} />
       <Route path="/import" component={Import} />
+      <Route path="/acquisition-pool" component={AcquisitionPool} />
       <Route path="/export" component={Export} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/analytics/:id" component={Analytics} />

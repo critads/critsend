@@ -44,6 +44,8 @@ import { registerPreheaderSuggestionRoutes } from "./routes/preheader-suggestion
 import { startSmartSegmentJanitor, sweepStaleSmartSegmentAnalyses } from "./services/smart-segment-jobs";
 import { ensureOrangeTestSchema } from "./orange-test-bootstrap";
 import { startOrangeTestChecker } from "./services/orange-test-jobs";
+import { ensureAcquisitionPoolSchema } from "./acquisition-pool-bootstrap";
+import { registerAcquisitionPoolRoutes } from "./routes/acquisition-pool";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -55,6 +57,7 @@ export async function registerRoutes(
   await ensureBrandsSchema();
   await ensureUnsubscribeContinueSchema();
   await ensureSmartSegmentSchema();
+  await ensureAcquisitionPoolSchema();
   await sweepStaleSmartSegmentAnalyses();
   startSmartSegmentJanitor();
   // Orange Test: pending tests are resumed by the checker, never closed here.
@@ -162,6 +165,7 @@ export async function registerRoutes(
   registerAdvancedAnalyticsRoutes(app);
   registerCampaignRoutes(app, helpers, campaignLimiter);
   registerImportExportRoutes(app, helpers);
+  registerAcquisitionPoolRoutes(app, helpers);
   registerDatabaseHealthRoutes(app);
   registerDataConsolidationRoutes(app);
   registerPressureRoutes(app);

@@ -464,22 +464,35 @@ export function compileSegmentRules(rules: SegmentRulesV2, frozenSimilarity?: Se
 // unsubscribe time; here we only check whether it is still in the future).
 const notSuppressed = sql`(suppressed_until IS NULL OR suppressed_until < NOW())`;
 
+// Acquisition pool isolation guard: contacts in acquisition_pool_members who
+// have not been qualified (pending, active, exhausted, excluded) must NEVER
+// appear in ordinary segments, counts, previews, campaign cursors, or smart
+// segments. Backed by the partial index acquisition_pool_members_isolated_idx.
+export const NOT_IN_ACQUISITION_POOL_SQL =
+  `NOT EXISTS (SELECT 1 FROM acquisition_pool_members apm WHERE apm.subscriber_id = subscribers.id AND apm.status <> 'qualified')`;
+
+export const notInAcquisitionPool = sql.raw(NOT_IN_ACQUISITION_POOL_SQL);
+
+export function notInAcquisitionPoolForAlias(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM acquisition_pool_members apm WHERE apm.subscriber_id = ${alias}.id AND apm.status <> 'qualified')`;
+}
+
 export function compileCountQuery(rules: SegmentRulesV2): SQL {
   const where = compileSegmentRules(rules);
-  return sql`SELECT count(*) FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed}`;
+  return sql`SELECT count(*) FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool}`;
 }
 
 export function compilePreviewQuery(rules: SegmentRulesV2, limit: number): SQL {
   const where = compileSegmentRules(rules);
-  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} ORDER BY import_date DESC LIMIT ${limit}`;
+  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY import_date DESC LIMIT ${limit}`;
 }
 
 export function compileCursorQuery(rules: SegmentRulesV2, limit: number, afterId?: string): SQL {
   const where = compileSegmentRules(rules);
   if (afterId) {
-    return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND id > ${afterId} ORDER BY id ASC LIMIT ${limit}`;
+    return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} AND id > ${afterId} ORDER BY id ASC LIMIT ${limit}`;
   }
-  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} ORDER BY id ASC LIMIT ${limit}`;
+  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY id ASC LIMIT ${limit}`;
 }
 
 export { escapeLikeValue };

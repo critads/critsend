@@ -34,7 +34,7 @@ import {
   SMART_SEGMENT_MTA_CAPTURE_LABELS,
 } from "@shared/smart-segment";
 import { ORANGE_WANADOO_RISK_POLICY } from "../config/orange-wanadoo-risk";
-import { compileCountQuery, compileSegmentRules, ENGAGEMENT_LAPSED_DAYS, ENGAGEMENT_RECENCY_DAYS, EXCLUDED_BOT_OPEN_IP } from "./segment-compiler";
+import { compileCountQuery, compileSegmentRules, ENGAGEMENT_LAPSED_DAYS, ENGAGEMENT_RECENCY_DAYS, EXCLUDED_BOT_OPEN_IP, NOT_IN_ACQUISITION_POOL_SQL } from "./segment-compiler";
 import { getSegmentPerformanceHistoryCandidates } from "../repositories/campaign-repository";
 import {
   campaignMatchesBrand,
@@ -436,6 +436,7 @@ export function tierMixSql(rulesWhere: string): string {
    WHERE ${rulesWhere}
      AND NOT COALESCE('BCK' = ANY(subscribers.tags), false)
      AND (subscribers.suppressed_until IS NULL OR subscribers.suppressed_until < NOW())
+     AND ${NOT_IN_ACQUISITION_POOL_SQL}
    GROUP BY 1`;
 }
 
@@ -460,6 +461,7 @@ export function recencyMixSql(rulesWhere: string): string {
    WHERE ${rulesWhere}
      AND NOT COALESCE('BCK' = ANY(subscribers.tags), false)
      AND (subscribers.suppressed_until IS NULL OR subscribers.suppressed_until < NOW())
+     AND ${NOT_IN_ACQUISITION_POOL_SQL}
    GROUP BY 1`;
 }
 

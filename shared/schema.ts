@@ -2123,3 +2123,96 @@ export const pressureGuardBackfillDone = pgTable("pressure_guard_backfill_done",
 });
 
 export type PressureGuardBackfillDone = typeof pressureGuardBackfillDone.$inferSelect;
+
+// ─────────────────────────────────────────────────────────────────────────
+// Acquisition Pool (Vivier d'acquisition)
+// Keeps newly acquired unsegmented contacts isolated from ordinary segments
+// while preserving one canonical subscriber identity per email.
+// ─────────────────────────────────────────────────────────────────────────
+
+export const acquisitionPoolSources = pgTable("acquisition_pool_sources", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  status: varchar("status", { length: 32 }).notNull().default("active"),
+  pausedAt: timestamp("paused_at"),
+  importedTotal: integer("imported_total").notNull().default(0),
+  addedCount: integer("added_count").notNull().default(0),
+  skippedExistingCount: integer("skipped_existing_count").notNull().default(0),
+  skippedInvalidCount: integer("skipped_invalid_count").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  statusIdx: index("acquisition_pool_sources_status_idx").on(table.status),
+  createdAtIdx: index("acquisition_pool_sources_created_at_idx").on(table.createdAt),
+}));
+
+export type AcquisitionPoolSource = typeof acquisitionPoolSources.$inferSelect;
+export type InsertAcquisitionPoolSource = typeof acquisitionPoolSources.$inferInsert;
+
+export const acquisitionPoolMembers = pgTable("acquisition_pool_members", {
+  subscriberId: varchar("subscriber_id")
+    .primaryKey()
+    .references(() => subscribers.id, { onDelete: "cascade" }),
+  sourceId: varchar("source_id")
+    .notNull()
+    .references(() => acquisitionPoolSources.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 32 }).notNull().default("pending"),
+  isOpener: boolean("is_opener").notNull().default(false),
+  sendsCount: integer("sends_count").notNull().default(0),
+  firstSentAt: timestamp("first_sent_at"),
+  lastSentAt: timestamp("last_sent_at"),
+  qualifiedAt: timestamp("qualified_at"),
+  qualifiedCampaignId: varchar("qualified_campaign_id"),
+  qualifiedBrandRef: varchar("qualified_brand_ref", { length: 255 }),
+  exitedAt: timestamp("exited_at"),
+  exitReason: varchar("exit_reason", { length: 64 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  isolatedIdx: index("acquisition_pool_members_isolated_idx")
+    .on(table.subscriberId)
+    .where(sql`${table.status} <> 'qualified'`),
+  sourceStatusIdx: index("acquisition_pool_members_source_status_idx").on(table.sourceId, table.status),
+  eligibleIdx: index("acquisition_pool_members_eligible_idx")
+    .on(table.sourceId, table.lastSentAt, table.createdAt)
+    .where(sql`${table.status} IN ('pending', 'active')`),
+}));
+
+export type AcquisitionPoolMember = typeof acquisitionPoolMembers.$inferSelect;
+export type InsertAcquisitionPoolMember = typeof acquisitionPoolMembers.$inferInsert;
+
+export const acquisitionPoolSends = pgTable("acquisition_pool_sends", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  campaignId: varchar("campaign_id")
+    .notNull()
+    .references(() => campaigns.id, { onDelete: "cascade" }),
+  subscriberId: varchar("subscriber_id")
+    .notNull()
+    .references(() => subscribers.id, { onDelete: "cascade" }),
+  sourceId: varchar("source_id")
+    .notNull()
+    .references(() => acquisitionPoolSources.id, { onDelete: "restrict" }),
+  brandRef: varchar("brand_ref", { length: 255 }),
+  status: varchar("status", { length: 32 }).notNull().default("reserved"),
+  reservedAt: timestamp("reserved_at").notNull().defaultNow(),
+  sentAt: timestamp("sent_at"),
+  openedAt: timestamp("opened_at"),
+  clickedAt: timestamp("clicked_at"),
+  unsubscribedAt: timestamp("unsubscribed_at"),
+  complainedAt: timestamp("complained_at"),
+  bouncedAt: timestamp("bounced_at"),
+}, (table) => ({
+  campaignSubscriberUnique: uniqueIndex("acquisition_pool_sends_campaign_subscriber_unique").on(
+    table.campaignId,
+    table.subscriberId,
+  ),
+  subscriberReservedIdx: index("acquisition_pool_sends_subscriber_reserved_idx").on(
+    table.subscriberId,
+    table.reservedAt.desc().nullsFirst(),
+  ),
+  sourceStatusIdx: index("acquisition_pool_sends_source_status_idx").on(table.sourceId, table.status),
+}));
+
+export type AcquisitionPoolSend = typeof acquisitionPoolSends.$inferSelect;
+export type InsertAcquisitionPoolSend = typeof acquisitionPoolSends.$inferInsert;

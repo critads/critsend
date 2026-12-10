@@ -1,0 +1,117 @@
+import { z } from "zod";
+
+export const ACQUISITION_POOL_SOURCE_STATUSES = ["active", "paused"] as const;
+export type AcquisitionPoolSourceStatus = (typeof ACQUISITION_POOL_SOURCE_STATUSES)[number];
+
+export const ACQUISITION_POOL_MEMBER_STATUSES = [
+  "pending",
+  "active",
+  "qualified",
+  "exhausted",
+  "excluded",
+] as const;
+export type AcquisitionPoolMemberStatus = (typeof ACQUISITION_POOL_MEMBER_STATUSES)[number];
+
+export const ACQUISITION_POOL_SEND_STATUSES = [
+  "reserved",
+  "sent",
+  "failed",
+  "cancelled",
+] as const;
+export type AcquisitionPoolSendStatus = (typeof ACQUISITION_POOL_SEND_STATUSES)[number];
+
+export const ACQUISITION_POOL_DEFAULTS = {
+  defaultCampaignPercent: 1,
+  maxSendsPerRollingWeek: 2,
+  rollingWeekDays: 7,
+  minGapHours: 72,
+  maxAttemptsNonOpener: 5,
+  maxAttemptsOpener: 10,
+  windowDaysFromFirstSend: 60,
+  maxSendsPerBrand: 1,
+} as const;
+
+export const createAcquisitionPoolSourceSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Le nom de la source est requis")
+    .max(255, "Le nom ne doit pas dépasser 255 caractères"),
+  description: z
+    .string()
+    .trim()
+    .max(1000, "La description ne doit pas dépasser 1000 caractères")
+    .optional()
+    .nullable(),
+});
+
+export const updateAcquisitionPoolSourceStatusSchema = z.object({
+  status: z.enum(ACQUISITION_POOL_SOURCE_STATUSES),
+});
+
+export interface AcquisitionPoolSourceSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  status: AcquisitionPoolSourceStatus;
+  pausedAt: string | null;
+  importedTotal: number;
+  addedCount: number;
+  skippedExistingCount: number;
+  skippedInvalidCount: number;
+  pendingCount: number;
+  activeCount: number;
+  remainingCount: number;
+  qualifiedCount: number;
+  exhaustedCount: number;
+  excludedCount: number;
+  sendsCount: number;
+  opensCount: number;
+  clicksCount: number;
+  unsubscribesCount: number;
+  complaintsCount: number;
+  bouncesCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcquisitionPoolOverview {
+  totals: {
+    pending: number;
+    active: number;
+    remaining: number;
+    qualified: number;
+    exhausted: number;
+    excluded: number;
+    totalMembers: number;
+    activeSources: number;
+    pausedSources: number;
+  };
+  rules: typeof ACQUISITION_POOL_DEFAULTS;
+  sources: AcquisitionPoolSourceSummary[];
+}
+
+export interface AcquisitionPoolMemberRow {
+  subscriberId: string;
+  email: string;
+  sourceId: string;
+  status: AcquisitionPoolMemberStatus;
+  isOpener: boolean;
+  sendsCount: number;
+  firstSentAt: string | null;
+  lastSentAt: string | null;
+  qualifiedAt: string | null;
+  qualifiedBrandRef: string | null;
+  exitedAt: string | null;
+  exitReason: string | null;
+  createdAt: string;
+}
+
+export interface AcquisitionPoolImportResult {
+  source: AcquisitionPoolSourceSummary;
+  totalRowsRead: number;
+  addedCount: number;
+  skippedExistingCount: number;
+  skippedInvalidCount: number;
+  skippedDuplicateInFileCount: number;
+}

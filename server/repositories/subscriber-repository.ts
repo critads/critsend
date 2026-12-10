@@ -12,7 +12,7 @@ import { db, pool } from "../db";
 import { eq, like, or, sql, desc, and, not, inArray } from "drizzle-orm";
 import { logger } from "../logger";
 import { withAdvisoryLock, indexExistsAndValid, LOCK_KEYS, type LockResult } from "../bootstrap-lock";
-import { compileSegmentRules } from "../services/segment-compiler";
+import { compileSegmentRules, notInAcquisitionPool, notInAcquisitionPoolForAlias } from "../services/segment-compiler";
 import { UNSUBSCRIBE_COOLING_OFF_DAYS } from "../config/suppression";
 import { type SegmentRulesV2, type SegmentSimilarity, migrateRulesV1toV2 } from "@shared/schema";
 import { redisConnection, isRedisConfigured } from "../redis";
@@ -296,6 +296,7 @@ export async function getSubscribersForSegment(segmentId: string, limit?: number
     and(
       not(sql`'BCK' = ANY(${subscribers.tags})`),
       sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+      notInAcquisitionPool,
       whereCondition,
       notInUploadedExclusions(segmentId),
     )
@@ -357,6 +358,7 @@ export async function getSubscribersForSegmentCursor(
   const conditions = [
     not(sql`'BCK' = ANY(${subscribers.tags})`),
     sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+    notInAcquisitionPool,
     includeWhere,
   ];
   if (excludeSegmentId) {
@@ -409,6 +411,7 @@ export async function getSubscribersForSegmentsCursor(
   if (!includes.length) return [];
   const conditions: any[] = [
     not(sql`'BCK' = ANY(${subscribers.tags})`),
+    notInAcquisitionPool,
     or(...includes),
   ];
   if (!includeTemporarilySuppressed) {
@@ -472,6 +475,7 @@ export async function getOpenersForParentCampaignCursor(
            ))`
         : "AND (s.suppressed_until IS NULL OR s.suppressed_until <= NOW())"}
       AND NOT ('BCK' = ANY(s.tags))
+      AND ${notInAcquisitionPoolForAlias("s")}
   `;
   if (afterId) {
     const result = await pool.query(
@@ -497,6 +501,7 @@ export async function countOpenersForParentCampaign(parentCampaignId: string): P
         AND cs.first_open_at IS NOT NULL
         AND (s.suppressed_until IS NULL OR s.suppressed_until <= NOW())
         AND NOT ('BCK' = ANY(s.tags))
+        AND ${notInAcquisitionPoolForAlias("s")}
     `,
     [parentCampaignId],
   );
@@ -515,6 +520,7 @@ export async function countSubscribersForSegment(
   const conditions = [
     not(sql`'BCK' = ANY(${subscribers.tags})`),
     sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+    notInAcquisitionPool,
     includeWhere,
   ];
   if (excludeSegmentId) {
@@ -543,6 +549,7 @@ export async function countSubscribersForSegments(
   const conditions: any[] = [
     not(sql`'BCK' = ANY(${subscribers.tags})`),
     sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+    notInAcquisitionPool,
     or(...includes),
   ];
   for (const excludeId of excludeIds) {
@@ -585,6 +592,7 @@ export async function planCampaignWarmStart(
   const conditions: any[] = [
     not(sql`'BCK' = ANY(${subscribers.tags})`),
     sql`(${subscribers.suppressedUntil} IS NULL OR ${subscribers.suppressedUntil} < NOW())`,
+    notInAcquisitionPool,
     or(...includes),
   ];
   for (const excludeId of excludeIds) {
@@ -704,6 +712,7 @@ export async function getCampaignWarmRecipientsCursor(
       AND (${afterId ?? null}::text IS NULL OR s.id > ${afterId ?? null})
       AND NOT ('BCK'=ANY(s.tags))
       AND (s.suppressed_until IS NULL OR s.suppressed_until < NOW())
+      AND ${sql.raw(notInAcquisitionPoolForAlias("s"))}
     ORDER BY s.id
     LIMIT ${limit}
   `);
@@ -778,7 +787,7 @@ export async function countSubscribersForRules(rules: any[]): Promise<number> {
   const whereCondition = compileSegmentRules(normalized);
   const [{ count }] = await db.select({ count: sql<number>`count(*)` })
     .from(subscribers)
-    .where(and(not(sql`'BCK' = ANY(${subscribers.tags})`), whereCondition));
+    .where(and(not(sql`'BCK' = ANY(${subscribers.tags})`), notInAcquisitionPool, whereCondition));
 
   return Number(count);
 }
@@ -791,6 +800,7 @@ export async function previewSegmentRules(rules: SegmentRulesV2, sampleLimit: nu
   const condition = and(
     not(sql`'BCK' = ANY(${subscribers.tags})`),
     sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+    notInAcquisitionPool,
     whereCondition,
     notInHashArray(exclusionHashes),
   );
@@ -920,6 +930,7 @@ export async function createSegmentWithExclusions(
     const base = and(
       not(sql`'BCK' = ANY(${subscribers.tags})`),
       sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+      notInAcquisitionPool,
       compileSegmentRules(normalized),
     );
     const [counts] = await tx.select({
@@ -978,6 +989,7 @@ export async function replaceSegmentExclusions(
       const base = and(
         not(sql`'BCK' = ANY(${subscribers.tags})`),
         sql`(suppressed_until IS NULL OR suppressed_until < NOW())`,
+        notInAcquisitionPool,
         compileSegmentRules(normalized),
       );
       const [counts] = await tx.select({
