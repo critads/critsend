@@ -1,6 +1,6 @@
-import { useState, useRef } from "react";
+import { Component, useState, useRef, type ReactNode } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { apiRequest, fetchCsrfToken, queryClient } from "@/lib/queryClient";
+import { apiRequest, fetchCsrfToken, invalidateCsrfToken, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type {
   AcquisitionPoolImportResult,
@@ -76,8 +76,55 @@ function formatDate(iso: string | null): string {
   }
 }
 
-function formatNumber(n: number): string {
-  return n.toLocaleString("fr-FR");
+function formatNumber(n: number | null | undefined): string {
+  const num = Number(n ?? 0);
+  return Number.isFinite(num) ? num.toLocaleString("fr-FR") : "0";
+}
+
+class AcquisitionPoolErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Erreur d'affichage inattendue" };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="p-6 max-w-xl mx-auto">
+          <Card className="border-red-200 bg-red-50/70">
+            <CardHeader>
+              <CardTitle className="text-base text-red-800">
+                Erreur d&apos;affichage du vivier d&apos;acquisition
+              </CardTitle>
+              <CardDescription className="text-red-700">
+                {this.state.message}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  this.setState({ hasError: false, message: "" });
+                  window.location.reload();
+                }}
+              >
+                Recharger la page
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function MemberStatusBadge({ status }: { status: AcquisitionPoolMemberStatus }) {
@@ -95,7 +142,7 @@ function MemberStatusBadge({ status }: { status: AcquisitionPoolMemberStatus }) 
   }
 }
 
-export default function AcquisitionPoolPage() {
+function AcquisitionPoolContent() {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -199,28 +246,58 @@ export default function AcquisitionPoolPage() {
 
     setIsImporting(true);
     try {
-      const csrfToken = await fetchCsrfToken();
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-      if (importMode === "existing") {
-        formData.append("sourceId", targetSourceId);
-      } else {
-        formData.append("sourceName", sourceName.trim());
-        if (sourceDescription.trim()) {
-          formData.append("description", sourceDescription.trim());
+      const sendImport = async (token: string) => {
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        if (importMode === "existing") {
+          formData.append("sourceId", targetSourceId);
+        } else {
+          formData.append("sourceName", sourceName.trim());
+          if (sourceDescription.trim()) {
+            formData.append("description", sourceDescription.trim());
+          }
+        }
+        return fetch("/api/acquisition-pool/import", {
+          method: "POST",
+          credentials: "include",
+          headers: { "x-csrf-token": token },
+          body: formData,
+        });
+      };
+
+      let csrfToken = await fetchCsrfToken();
+      let res = await sendImport(csrfToken);
+
+      if (res.status === 403) {
+        const text = await res.text().catch(() => "");
+        if (text.toLowerCase().includes("csrf")) {
+          invalidateCsrfToken();
+          csrfToken = await fetchCsrfToken();
+          res = await sendImport(csrfToken);
+        } else {
+          throw new Error(text || "Accès refusé (403)");
         }
       }
 
-      const res = await fetch("/api/acquisition-pool/import", {
-        method: "POST",
-        credentials: "include",
-        headers: { "x-csrf-token": csrfToken },
-        body: formData,
-      });
+      const rawText = await res.text().catch(() => "");
+      let payload: any = null;
+      try {
+        payload = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        payload = null;
+      }
 
-      const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(payload?.error || "Échec de l'import");
+        throw new Error(
+          payload?.error ||
+            (res.status === 408 || res.status === 504
+              ? "L'import a pris trop de temps (timeout). Vérifie la liste des sources après actualisation."
+              : `Échec de l'import (HTTP ${res.status})`),
+        );
+      }
+
+      if (!payload || !payload.source || typeof payload.addedCount !== "number") {
+        throw new Error("Réponse inattendue du serveur après l'upload. Actualise la page pour vérifier si la source a été créée.");
       }
 
       const result = payload as AcquisitionPoolImportResult;
@@ -641,7 +718,7 @@ export default function AcquisitionPoolPage() {
                 className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs space-y-1 text-emerald-900"
                 data-testid="pool-import-summary"
               >
-                <div className="font-semibold">Résultat de l'import — {lastImportResult.source.name}</div>
+                <div className="font-semibold">Résultat de l'import — {lastImportResult.source?.name ?? "Source"}</div>
                 <div>Lignes lues : {formatNumber(lastImportResult.totalRowsRead)}</div>
                 <div>Ajoutés au vivier : {formatNumber(lastImportResult.addedCount)}</div>
                 <div>Ignorés (déjà connus dans la base ou le vivier) : {formatNumber(lastImportResult.skippedExistingCount)}</div>
@@ -749,5 +826,13 @@ export default function AcquisitionPoolPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function AcquisitionPoolPage() {
+  return (
+    <AcquisitionPoolErrorBoundary>
+      <AcquisitionPoolContent />
+    </AcquisitionPoolErrorBoundary>
   );
 }

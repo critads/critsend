@@ -323,7 +323,7 @@ app.use(
 app.use(express.urlencoded({ extended: false }));
 
 app.use((req: Request, res: Response, next: NextFunction) => {
-  const longPaths = ['/api/import', '/api/campaigns', '/api/export', '/api/subscribers/flush', '/api/segments'];
+  const longPaths = ['/api/import', '/api/acquisition-pool', '/api/campaigns', '/api/export', '/api/subscribers/flush', '/api/segments'];
   const isLongRequest = longPaths.some(p => req.path.startsWith(p));
   const timeout = isLongRequest ? 300000 : 30000;
   
