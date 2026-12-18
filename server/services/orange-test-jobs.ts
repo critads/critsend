@@ -26,6 +26,7 @@ import {
   type OrangeTestView,
 } from "@shared/orange-test";
 import { getOrangeTestConfig, nextPollDelayMs, type OrangeTestConfig } from "../config/orange-test";
+import { msUntilNextHourInTz } from "../lib/daily-schedule";
 import { sendPlainTestEmail, type PlainTestResult } from "./plain-test-sender";
 import {
   lookupOrangeTests,
@@ -940,7 +941,10 @@ let defaultService: OrangeTestService | null = null;
  * ever hangs past the tick budget — no leaked lock can freeze the other
  * instance's checker.
  */
-export async function acquirePgCheckerLease(budgetMs: number): Promise<CheckerLease | null> {
+export async function acquirePgCheckerLease(
+  budgetMs: number,
+  lockKey: number = ADVISORY_LOCK_KEY_ORANGE_TEST_CHECKER,
+): Promise<CheckerLease | null> {
   const client = await pool.connect();
   let released = false;
   // A checked-out pg client has no 'error' listener of its own. When the
@@ -976,7 +980,7 @@ export async function acquirePgCheckerLease(budgetMs: number): Promise<CheckerLe
     await client.query("BEGIN");
     await client.query(`SET LOCAL idle_in_transaction_session_timeout = ${Math.max(1000, Math.floor(budgetMs))}`);
     const res = await client.query<{ acquired: boolean }>(`SELECT pg_try_advisory_xact_lock($1) AS acquired`, [
-      ADVISORY_LOCK_KEY_ORANGE_TEST_CHECKER,
+      lockKey,
     ]);
     if (res.rows[0]?.acquired !== true) {
       await release();
@@ -1004,9 +1008,173 @@ export function getOrangeTestService(): OrangeTestService {
   return defaultService;
 }
 
+const ADVISORY_LOCK_KEY_ORANGE_TEST_DAILY = 749_104_218;
+const ORANGE_TEST_DAILY_TZ = "Europe/Paris";
+const ORANGE_TEST_DAILY_REQUESTED_BY = "daily-auto";
+
+/**
+ * Returns the UTC Date corresponding to 00:00:00 of `now`'s calendar day in
+ * `tz` (DST-safe via Intl.DateTimeFormat round-trip).
+ */
+export function startOfDayInTzUtc(now: Date = new Date(), tz: string = ORANGE_TEST_DAILY_TZ): Date {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  const parts = Object.fromEntries(
+    fmt.formatToParts(now).filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+  );
+  const y = Number(parts.year);
+  const m = Number(parts.month);
+  const d = Number(parts.day);
+  const hh = Number(parts.hour) === 24 ? 0 : Number(parts.hour);
+  const mm = Number(parts.minute);
+  const ss = Number(parts.second);
+  const nowInTzAsUtcMs = Date.UTC(y, m - 1, d, hh, mm, ss);
+  const offsetMs = nowInTzAsUtcMs - (now.getTime() - (now.getTime() % 1000));
+  const midnightTzAsUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0);
+  return new Date(midnightTzAsUtcMs - offsetMs);
+}
+
+export interface DailyAutoOrangeTestStats {
+  skippedDisabled: boolean;
+  skippedLease: boolean;
+  eligibleMtas: number;
+  started: number;
+  reused: number;
+  skippedAlreadyTestedToday: number;
+  failed: number;
+}
+
+export interface DailyAutoOrangeTestDeps {
+  getConfig: () => OrangeTestConfig;
+  now: () => Date;
+  acquireLease: (budgetMs: number) => Promise<CheckerLease | null>;
+  listEligibleMtas: () => Promise<Array<{ id: string; name: string }>>;
+  hasTestSince: (mtaId: string, since: Date) => Promise<boolean>;
+  startOrangeTest: (mtaId: string, requestedBy: string | null) => Promise<StartOrangeTestResult>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+/**
+ * Triggers one automatic Orange Test per active SMTP MTA that has not yet been
+ * tested today (Europe/Paris). Serialized across PM2 instances via a
+ * transaction-scoped advisory lock; per-MTA errors never block other MTAs.
+ */
+export async function runDailyOrangeTestAutoPass(deps?: Partial<DailyAutoOrangeTestDeps>): Promise<DailyAutoOrangeTestStats> {
+  const stats: DailyAutoOrangeTestStats = {
+    skippedDisabled: false,
+    skippedLease: false,
+    eligibleMtas: 0,
+    started: 0,
+    reused: 0,
+    skippedAlreadyTestedToday: 0,
+    failed: 0,
+  };
+
+  const getConfig = deps?.getConfig ?? getOrangeTestConfig;
+  const config = getConfig();
+  if (!config.enabled || !config.dailyAutoEnabled) {
+    stats.skippedDisabled = true;
+    return stats;
+  }
+
+  const now = deps?.now ?? (() => new Date());
+  const acquireLease =
+    deps?.acquireLease ?? ((budgetMs: number) => acquirePgCheckerLease(budgetMs, ADVISORY_LOCK_KEY_ORANGE_TEST_DAILY));
+  const listEligibleMtas =
+    deps?.listEligibleMtas ??
+    (async () => {
+      const res = await pool.query<{ id: string; name: string }>(
+        `SELECT id, name FROM mtas WHERE is_active = true AND COALESCE(mode, 'smtp') <> 'nullsink' ORDER BY id ASC`,
+      );
+      return res.rows;
+    });
+  const hasTestSince =
+    deps?.hasTestSince ??
+    (async (mtaId: string, since: Date) => {
+      const res = await pool.query(
+        `SELECT 1 FROM mta_orange_tests WHERE mta_id = $1 AND created_at >= $2 LIMIT 1`,
+        [mtaId, since],
+      );
+      return res.rows.length > 0;
+    });
+  const startOrangeTestFn =
+    deps?.startOrangeTest ?? ((mtaId: string, requestedBy: string | null) => getOrangeTestService().startOrangeTest(mtaId, requestedBy));
+  const sleep = deps?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+
+  // Generous budget: up to 5 minutes for listing + spaced sends across all active MTAs.
+  const lease = await acquireLease(5 * 60 * 1000);
+  if (!lease) {
+    stats.skippedLease = true;
+    return stats;
+  }
+
+  try {
+    const dayStart = startOfDayInTzUtc(now(), ORANGE_TEST_DAILY_TZ);
+    const mtas = await listEligibleMtas();
+    stats.eligibleMtas = mtas.length;
+
+    for (let i = 0; i < mtas.length; i++) {
+      const mta = mtas[i];
+      try {
+        const alreadyTested = await hasTestSince(mta.id, dayStart);
+        if (alreadyTested) {
+          stats.skippedAlreadyTestedToday++;
+          continue;
+        }
+        const { reused } = await startOrangeTestFn(mta.id, ORANGE_TEST_DAILY_REQUESTED_BY);
+        if (reused) stats.reused++;
+        else stats.started++;
+      } catch (err: any) {
+        stats.failed++;
+        logger.warn(`[ORANGE_TEST] Daily auto test failed for MTA ${mta.name} (${mta.id}): ${err?.message || err}`);
+      }
+      if (i + 1 < mtas.length && config.dailyAutoSpacingMs > 0) {
+        await sleep(config.dailyAutoSpacingMs);
+      }
+    }
+
+    logger.info(
+      `[ORANGE_TEST] Daily auto pass finished: eligible=${stats.eligibleMtas} started=${stats.started} ` +
+        `reused=${stats.reused} skippedToday=${stats.skippedAlreadyTestedToday} failed=${stats.failed}`,
+    );
+    return stats;
+  } finally {
+    await lease.release();
+  }
+}
+
 let checkerTimer: NodeJS.Timeout | null = null;
 let kickoffTimer: NodeJS.Timeout | null = null;
+let dailyAutoTimer: NodeJS.Timeout | null = null;
 let tickInFlight = false;
+
+function scheduleNextDailyAutoOrangeTest(): void {
+  const config = getOrangeTestConfig();
+  if (!config.enabled || !config.dailyAutoEnabled) return;
+  const delayMs = msUntilNextHourInTz(config.dailyAutoHour, ORANGE_TEST_DAILY_TZ);
+  const nextRunIso = new Date(Date.now() + delayMs).toISOString();
+  logger.info(
+    `[ORANGE_TEST] Daily auto test scheduled at ${String(config.dailyAutoHour).padStart(2, "0")}:00 ${ORANGE_TEST_DAILY_TZ} ` +
+      `(next run in ${Math.round(delayMs / 60_000)} min at ${nextRunIso})`,
+  );
+  dailyAutoTimer = setTimeout(() => {
+    dailyAutoTimer = null;
+    void runDailyOrangeTestAutoPass()
+      .catch((err: any) => logger.error(`[ORANGE_TEST] Daily auto pass failed: ${err?.message || err}`))
+      .finally(() => {
+        if (checkerTimer) scheduleNextDailyAutoOrangeTest();
+      });
+  }, delayMs);
+  dailyAutoTimer.unref();
+}
 
 /**
  * Runs one tick under a hard deadline. The in-flight guard is released by the
@@ -1055,6 +1223,7 @@ export function startOrangeTestChecker(): void {
     void runOrangeTestCheckerOnce();
   }, config.checkerIntervalMs);
   checkerTimer.unref();
+  scheduleNextDailyAutoOrangeTest();
 }
 
 export function stopOrangeTestChecker(): void {
@@ -1065,5 +1234,9 @@ export function stopOrangeTestChecker(): void {
   if (checkerTimer) {
     clearInterval(checkerTimer);
     checkerTimer = null;
+  }
+  if (dailyAutoTimer) {
+    clearTimeout(dailyAutoTimer);
+    dailyAutoTimer = null;
   }
 }

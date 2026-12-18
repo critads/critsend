@@ -62,6 +62,10 @@ export function getOrangeTestConfig() {
      * check" instead of a verdict (and never warns). Purely presentational.
      */
     staleVerdictDays: envInt("ORANGE_TEST_STALE_VERDICT_DAYS", ORANGE_TEST_DEFAULT_STALE_VERDICT_DAYS, 1, 365),
+    /** Automatic daily Orange Test on all active SMTP MTAs (default 03:00 Europe/Paris). */
+    dailyAutoEnabled: process.env.ORANGE_TEST_DAILY_ENABLED?.trim().toLowerCase() !== "false",
+    dailyAutoHour: envInt("ORANGE_TEST_DAILY_HOUR", 3, 0, 23),
+    dailyAutoSpacingMs: envInt("ORANGE_TEST_DAILY_SPACING_MS", 5_000, 0, 60_000),
   };
 }
 
