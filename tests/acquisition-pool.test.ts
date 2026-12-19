@@ -13,6 +13,7 @@ import {
 } from "../server/services/acquisition-pool";
 import {
   createAcquisitionPoolSourceSchema,
+  shouldDefaultEnableAcquisitionPool,
   updateAcquisitionPoolSourceStatusSchema,
 } from "../shared/acquisition-pool";
 import type { SegmentRulesV2 } from "../shared/schema";
@@ -98,5 +99,16 @@ describe("Acquisition pool validation schemas", () => {
     expect(updateAcquisitionPoolSourceStatusSchema.safeParse({ status: "paused" }).success).toBe(true);
     expect(updateAcquisitionPoolSourceStatusSchema.safeParse({ status: "active" }).success).toBe(true);
     expect(updateAcquisitionPoolSourceStatusSchema.safeParse({ status: "deleted" }).success).toBe(false);
+  });
+
+  it("enables acquisition pool by default only when From Name is Critelab presente", () => {
+    expect(shouldDefaultEnableAcquisitionPool("Critelab presente")).toBe(true);
+    expect(shouldDefaultEnableAcquisitionPool("Critelab présente")).toBe(true);
+    expect(shouldDefaultEnableAcquisitionPool("  CRITELAB   PRESENTE  ")).toBe(true);
+    expect(shouldDefaultEnableAcquisitionPool("")).toBe(false);
+    expect(shouldDefaultEnableAcquisitionPool(null)).toBe(false);
+    expect(shouldDefaultEnableAcquisitionPool(undefined)).toBe(false);
+    expect(shouldDefaultEnableAcquisitionPool("Autre Marque")).toBe(false);
+    expect(shouldDefaultEnableAcquisitionPool("Critelab presente - Promo")).toBe(false);
   });
 });

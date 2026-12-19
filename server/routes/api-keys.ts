@@ -6,6 +6,7 @@ import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { logger } from "../logger";
 import { campaigns, mtas, type Mta } from "@shared/schema";
+import { shouldDefaultEnableAcquisitionPool } from "@shared/acquisition-pool";
 import { eq } from "drizzle-orm";
 import { generateBase62 } from "../utils";
 import { processHtmlImages, normalizeImageHostingDomain } from "../services/html-image-processor";
@@ -210,12 +211,12 @@ export function registerApiKeyRoutes(app: Express) {
           replyEmail: mta?.fromEmail || null,
           ...(mta?.unsubscribeText ? { unsubscribeText: mta.unsubscribeText } : {}),
           companyAddress: mta?.companyAddress ?? null,
-          // Same defaults as a campaign created in the wizard
-          // (« Envoi prioritaire aux actifs » and « Ajouter le vivier d'acquisition » 1 %
-          // are on for every new campaign). The DB defaults are false, so an API draft
-          // must set them explicitly.
+          // Same defaults as a campaign created in the wizard:
+          // « Envoi prioritaire aux actifs » is on for every new campaign, and
+          // « Ajouter le vivier d'acquisition » (1 %) is on by default ONLY when
+          // From Name is "Critelab presente".
           prioritizeActiveClickers: true,
-          acquisitionPoolEnabled: true,
+          acquisitionPoolEnabled: shouldDefaultEnableAcquisitionPool(mta?.fromName),
           acquisitionPoolPercent: 1,
           status: "draft",
         })

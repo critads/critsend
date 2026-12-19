@@ -20,6 +20,7 @@ import {
   type NullsinkCapture,
   type InsertNullsinkCapture,
 } from "@shared/schema";
+import { shouldDefaultEnableAcquisitionPool } from "@shared/acquisition-pool";
 import { TAG_SUGGEST_STOPWORDS } from "../services/tag-suggestions";
 import { db, pool } from "../db";
 import { eq, desc, and, or, sql, ilike, isNull, isNotNull, ne, gte, gt, lt, inArray } from "drizzle-orm";
@@ -1153,7 +1154,7 @@ export async function copyCampaign(id: string): Promise<Campaign | undefined> {
   const copied = await db.transaction(async (tx) => {
     const [campaign] = await tx.insert(campaigns).values({
       ...copyData,
-      acquisitionPoolEnabled: true,
+      acquisitionPoolEnabled: shouldDefaultEnableAcquisitionPool(original.fromName),
       acquisitionPoolPercent: (original as any).acquisitionPoolPercent ?? 1,
       segmentId: sourceSegmentIds[0] ?? null,
       excludeSegmentId: sourceExcludeSegmentIds[0] ?? null,

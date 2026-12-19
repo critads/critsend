@@ -38,6 +38,7 @@ import {
   Filter,
 } from "lucide-react";
 import type { Mta, Segment, InsertCampaign } from "@shared/schema";
+import { shouldDefaultEnableAcquisitionPool } from "@shared/acquisition-pool";
 import DateTimePicker from "@/components/date-time-picker";
 import { SegmentCombobox } from "@/components/segment-combobox";
 import { HtmlDropzone } from "@/components/campaign-wizard/html-dropzone";
@@ -130,9 +131,21 @@ export default function CampaignNew() {
     stepSendLimit: null,
     // Enabled for new campaigns; the user can still disable it.
     prioritizeActiveClickers: true,
-    acquisitionPoolEnabled: true,
+    // Enabled by default (1 %) only when From Name is "Critelab presente";
+    // synced automatically while the user hasn't toggled the switch manually.
+    acquisitionPoolEnabled: false,
     acquisitionPoolPercent: 1,
   });
+  const acquisitionPoolTouchedRef = useRef(false);
+  useEffect(() => {
+    if (acquisitionPoolTouchedRef.current) return;
+    const shouldEnable = shouldDefaultEnableAcquisitionPool(formData.fromName);
+    setFormData((prev) =>
+      prev.acquisitionPoolEnabled === shouldEnable
+        ? prev
+        : { ...prev, acquisitionPoolEnabled: shouldEnable },
+    );
+  }, [formData.fromName]);
   const segmentIds: string[] = (formData as any).segmentIds ?? (formData.segmentId ? [formData.segmentId] : []);
   const excludeSegmentIds = formData.excludeSegmentIds;
   const [subscriberCount, setSubscriberCount] = useState<number | null>(null);
@@ -1231,7 +1244,10 @@ export default function CampaignNew() {
             <AcquisitionPoolPanel
               enabled={!!formData.acquisitionPoolEnabled}
               percent={formData.acquisitionPoolPercent ?? 1}
-              onEnabledChange={(value) => updateField("acquisitionPoolEnabled", value)}
+              onEnabledChange={(value) => {
+                acquisitionPoolTouchedRef.current = true;
+                updateField("acquisitionPoolEnabled", value);
+              }}
               onPercentChange={(value) => updateField("acquisitionPoolPercent", value)}
               segmentIds={segmentIds}
               excludeSegmentIds={formData.excludeSegmentIds ?? []}

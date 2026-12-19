@@ -4,6 +4,7 @@ import { db, pool } from "../db";
 import { sql } from "drizzle-orm";
 import { zeroDupSendGuardEnabled } from "../config/send-guard";
 import { insertCampaignSchema, insertCampaignDraftSchema, updateCampaignDraftSchema, campaigns, campaignSegments, campaignJobs, errorLogs, campaignReferenceIdSchema, segments } from "@shared/schema";
+import { shouldDefaultEnableAcquisitionPool } from "@shared/acquisition-pool";
 import { eq, and, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { isMemoryPressure } from "../workers";
@@ -1136,7 +1137,7 @@ export function registerCampaignRoutes(app: Express, helpers: {
         data = insertCampaignSchema.parse(normalizedBody);
       }
       if (data.acquisitionPoolEnabled === undefined) {
-        data.acquisitionPoolEnabled = true;
+        data.acquisitionPoolEnabled = shouldDefaultEnableAcquisitionPool(data.fromName);
       }
       if (data.acquisitionPoolPercent === undefined) {
         data.acquisitionPoolPercent = 1;

@@ -31,6 +31,24 @@ export const ACQUISITION_POOL_DEFAULTS = {
   maxSendsPerBrand: 1,
 } as const;
 
+export const ACQUISITION_POOL_DEFAULT_FROM_NAME = "Critelab presente";
+
+/**
+ * Enables the acquisition pool by default (1 %) ONLY when the campaign's
+ * From Name matches "Critelab presente" (case-, accent-, and whitespace-insensitive).
+ * Operators can still toggle it manually on any campaign before launch.
+ */
+export function shouldDefaultEnableAcquisitionPool(fromName: string | null | undefined): boolean {
+  if (!fromName) return false;
+  const normalized = fromName
+    .trim()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+  return normalized === "critelab presente";
+}
+
 export const createAcquisitionPoolSourceSchema = z.object({
   name: z
     .string()
