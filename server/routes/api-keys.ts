@@ -210,10 +210,13 @@ export function registerApiKeyRoutes(app: Express) {
           replyEmail: mta?.fromEmail || null,
           ...(mta?.unsubscribeText ? { unsubscribeText: mta.unsubscribeText } : {}),
           companyAddress: mta?.companyAddress ?? null,
-          // Same send-order default as a campaign created in the wizard
-          // (« Envoi prioritaire aux actifs » is on for every new campaign).
-          // The DB default is false, so an API draft must set it explicitly.
+          // Same defaults as a campaign created in the wizard
+          // (« Envoi prioritaire aux actifs » and « Ajouter le vivier d'acquisition » 1 %
+          // are on for every new campaign). The DB defaults are false, so an API draft
+          // must set them explicitly.
           prioritizeActiveClickers: true,
+          acquisitionPoolEnabled: true,
+          acquisitionPoolPercent: 1,
           status: "draft",
         })
         .returning({ id: campaigns.id, createdAt: campaigns.createdAt });

@@ -1138,6 +1138,9 @@ export async function copyCampaign(id: string): Promise<Campaign | undefined> {
     warmPhase: _wp,
     warmCursorId: _wcursor,
     warmAudienceExhaustedAt: _warmAudienceExhaustedAt,
+    acquisitionPoolReservedCount: _apReserved,
+    acquisitionPoolPhase: _apPhase,
+    acquisitionPoolCursorId: _apCursor,
     similaritySnapshot: _similaritySnapshot,
     // A copy must not inherit the original's schedule — default it to the
     // moment of the copy (operator request 2026-08-09).
@@ -1150,6 +1153,8 @@ export async function copyCampaign(id: string): Promise<Campaign | undefined> {
   const copied = await db.transaction(async (tx) => {
     const [campaign] = await tx.insert(campaigns).values({
       ...copyData,
+      acquisitionPoolEnabled: true,
+      acquisitionPoolPercent: (original as any).acquisitionPoolPercent ?? 1,
       segmentId: sourceSegmentIds[0] ?? null,
       excludeSegmentId: sourceExcludeSegmentIds[0] ?? null,
       scheduledAt: new Date(),

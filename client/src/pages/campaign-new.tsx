@@ -130,7 +130,7 @@ export default function CampaignNew() {
     stepSendLimit: null,
     // Enabled for new campaigns; the user can still disable it.
     prioritizeActiveClickers: true,
-    acquisitionPoolEnabled: false,
+    acquisitionPoolEnabled: true,
     acquisitionPoolPercent: 1,
   });
   const segmentIds: string[] = (formData as any).segmentIds ?? (formData.segmentId ? [formData.segmentId] : []);

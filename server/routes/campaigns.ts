@@ -1135,6 +1135,12 @@ export function registerCampaignRoutes(app: Express, helpers: {
       } else {
         data = insertCampaignSchema.parse(normalizedBody);
       }
+      if (data.acquisitionPoolEnabled === undefined) {
+        data.acquisitionPoolEnabled = true;
+      }
+      if (data.acquisitionPoolPercent === undefined) {
+        data.acquisitionPoolPercent = 1;
+      }
 
       if (data.htmlContent && data.htmlContent !== "") {
         data.htmlContent = sanitizeCampaignHtml(data.htmlContent);
