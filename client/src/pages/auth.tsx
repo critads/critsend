@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, invalidateCsrfToken } from "@/lib/queryClient";
 import { Mail, Lock, User, ArrowRight } from "lucide-react";
 
 export default function AuthPage() {
@@ -34,6 +34,7 @@ export default function AuthPage() {
         return;
       }
 
+      invalidateCsrfToken();
       await queryClient.refetchQueries({ queryKey: ["/api/auth/me"] });
       toast({ title: "Welcome back", description: `Signed in as ${data.user.username}` });
       setLocation("/");

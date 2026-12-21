@@ -15,7 +15,7 @@ export function useAuth() {
     queryKey: ["/api/auth/me"],
     queryFn: getQueryFn({ on401: "returnNull" }),
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    retry: (failureCount, err: any) => err?.status !== 401 && failureCount < 2,
   });
 
   return {

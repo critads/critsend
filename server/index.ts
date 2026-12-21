@@ -308,6 +308,7 @@ declare module "express-session" {
   interface SessionData {
     csrfToken?: string;
     userId?: string;
+    lastRefreshedAt?: number;
   }
 }
 
@@ -343,11 +344,22 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // which has caused stalls when the main pool is saturated). The bootstrap
 // itself runs fire-and-forget inside the startup IIFE further down; here we
 // just make sure connect-pg-simple does NOT try to lazily create the table.
+const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const SESSION_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000; // Sliding refresh at most once per 24h
+const sessionCookieOptions = {
+  secure: process.env.NODE_ENV === "production",
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: SESSION_MAX_AGE_MS,
+};
+
 const sessionMiddleware = session({
   store: new PostgresSessionStore({
     pool,
     createTableIfMissing: false,
     pruneSessionInterval: 900,
+    ttl: Math.floor(SESSION_MAX_AGE_MS / 1000),
   }),
   secret: (() => {
     const secret = process.env.SESSION_SECRET;
@@ -358,12 +370,8 @@ const sessionMiddleware = session({
   })(),
   resave: false,
   saveUninitialized: false,
-  cookie: {
-    secure: process.env.NODE_ENV === "production",
-    httpOnly: true,
-    sameSite: 'lax',
-    maxAge: 24 * 60 * 60 * 1000,
-  },
+  proxy: process.env.NODE_ENV === "production",
+  cookie: sessionCookieOptions,
 });
 
 // Tracking endpoints must skip session middleware so they never acquire a
@@ -378,6 +386,21 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     return next();
   }
   sessionMiddleware(req, res, next);
+});
+
+// Keep authenticated sessions alive for a sliding 30-day window without
+// writing to PostgreSQL on every request: refresh the cookie and DB expiry
+// at most once every 24 hours of activity.
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (req.session?.userId) {
+    const now = Date.now();
+    const lastRefreshed = req.session.lastRefreshedAt ?? 0;
+    if (now - lastRefreshed >= SESSION_REFRESH_INTERVAL_MS) {
+      req.session.lastRefreshedAt = now;
+      req.session.cookie.maxAge = SESSION_MAX_AGE_MS;
+    }
+  }
+  next();
 });
 
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -462,6 +485,8 @@ app.post('/api/auth/login', authRateLimiter, async (req: Request, res: Response)
     logger.info('Login successful', { ip, username, userId: user.id });
     req.session.userId = user.id;
     req.session.csrfToken = crypto.randomUUID();
+    req.session.lastRefreshedAt = Date.now();
+    req.session.cookie.maxAge = SESSION_MAX_AGE_MS;
     req.session.save((err) => {
       if (err) {
         logger.error('Session save error on login', { error: String(err) });
@@ -546,7 +571,12 @@ app.post('/api/auth/logout', (req: Request, res: Response) => {
       logger.error('Logout error', { error: String(err) });
       return res.status(500).json({ error: 'Logout failed' });
     }
-    res.clearCookie('connect.sid');
+    res.clearCookie('connect.sid', {
+      path: sessionCookieOptions.path,
+      httpOnly: sessionCookieOptions.httpOnly,
+      sameSite: sessionCookieOptions.sameSite,
+      secure: sessionCookieOptions.secure,
+    });
     res.json({ success: true });
   });
 });
