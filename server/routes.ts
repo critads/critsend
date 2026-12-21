@@ -25,6 +25,7 @@ import { registerHealthRoutes } from "./routes/health";
 import { registerNullsinkRoutes } from "./routes/nullsink";
 import { registerDatabaseHealthRoutes } from "./routes/database-health";
 import { registerDataConsolidationRoutes } from "./routes/data-consolidation";
+import { registerMailnjoyCleanupRoutes } from "./routes/mailnjoy-cleanup";
 import { registerPressureRoutes } from "./routes/pressure";
 import { register503AttributionRoutes } from "./routes/admin-503";
 import { registerAdminPressureGuardLocksRoutes } from "./routes/admin-pressure-guard-locks";
@@ -168,6 +169,7 @@ export async function registerRoutes(
   registerAcquisitionPoolRoutes(app, helpers);
   registerDatabaseHealthRoutes(app);
   registerDataConsolidationRoutes(app);
+  registerMailnjoyCleanupRoutes(app);
   registerPressureRoutes(app);
   register503AttributionRoutes(app);
   registerAdminPressureGuardLocksRoutes(app);

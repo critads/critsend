@@ -36,6 +36,7 @@ import Automation from "@/pages/automation";
 import AdvancedAnalytics from "@/pages/advanced-analytics";
 import DatabaseHealth from "@/pages/database-health";
 import DataConsolidation from "@/pages/data-consolidation";
+import MailnjoyCleanup from "@/pages/mailnjoy-cleanup";
 import SystemMetrics from "@/pages/system-metrics";
 import CampaignQueue from "@/pages/campaign-queue";
 import AdminPressureQueue from "@/pages/admin-pressure-queue";
@@ -76,6 +77,7 @@ function Router() {
       <Route path="/advanced-analytics" component={AdvancedAnalytics} />
       <Route path="/database-health" component={DatabaseHealth} />
       <Route path="/data-consolidation" component={DataConsolidation} />
+      <Route path="/mailnjoy-cleanup" component={MailnjoyCleanup} />
       <Route path="/system-metrics" component={SystemMetrics} />
       <Route path="/pmta" component={PmtaQueues} />
       <Route component={NotFound} />

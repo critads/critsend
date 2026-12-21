@@ -57,6 +57,7 @@ const OVERFLOW_NAV: NavItem[] = [
   { title: "IP Warmup", url: "/warmup" },
   { title: "Database Health", url: "/database-health" },
   { title: "Data Consolidation", url: "/data-consolidation" },
+  { title: "Nettoyage Mailnjoy", url: "/mailnjoy-cleanup" },
   { title: "System Metrics", url: "/system-metrics" },
   { title: "Pressure Queue", url: "/admin/pressure-queue" },
   { title: "PMTA Queues", url: "/pmta" },

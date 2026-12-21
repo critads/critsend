@@ -1026,6 +1026,13 @@ app.get("/api/health/startup", (_req: Request, res: Response) => {
       void ensureDataConsolidationSchema();
     }).catch((err: any) => logger.error(`[DATA_CONSOLIDATION] bootstrap import failed: ${err?.message || err}`));
 
+    // Quarterly Mailnjoy cleanup (90-day non-openers, Orange/Wanadoo first):
+    // creates its run/lease tables, resumes runs interrupted by a restart, and
+    // triggers a new pass automatically every 90 days once configured.
+    import('./services/mailnjoy-cleanup').then(({ startMailnjoyCleanupScheduler }) => {
+      void startMailnjoyCleanupScheduler();
+    }).catch((err: any) => logger.error(`[MAILNJOY_CLEANUP] bootstrap import failed: ${err?.message || err}`));
+
     // Pressure-guard deferred-drain worker (Task #144).
     // In split-process or DISABLE_WORKERS=true deployments, the dedicated
     // worker process never runs `startAllWorkers()` (which is the only other
