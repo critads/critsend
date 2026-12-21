@@ -25,9 +25,9 @@ export const ACQUISITION_POOL_DEFAULTS = {
   maxSendsPerRollingWeek: 2,
   rollingWeekDays: 7,
   minGapHours: 72,
-  maxAttemptsNonOpener: 5,
-  maxAttemptsOpener: 10,
-  windowDaysFromFirstSend: 60,
+  maxAttemptsNonOpener: 10,
+  maxAttemptsOpener: 20,
+  windowDaysFromFirstSend: 120,
   maxSendsPerBrand: 1,
 } as const;
 

@@ -362,8 +362,8 @@ function AcquisitionPoolContent() {
           </span>
           <span>Part par défaut : 1 % / campagne</span>
           <span>Cadence : max 2 / 7 j (écart min 72 h)</span>
-          <span>Tentatives : 5 (non-ouvreur) ou 10 (ouvreur hors bots)</span>
-          <span>Fenêtre : 60 j au 1er envoi</span>
+          <span>Tentatives : 10 (non-ouvreur) ou 20 (ouvreur hors bots)</span>
+          <span>Fenêtre : 120 j au 1er envoi</span>
           <span>Max 1 envoi / marque</span>
         </CardContent>
       </Card>
@@ -407,7 +407,7 @@ function AcquisitionPoolContent() {
               <div className="text-2xl font-bold font-mono text-blue-700 dark:text-blue-400">
                 {formatNumber(totals?.active ?? 0)}
               </div>
-              <div className="text-[11px] text-muted-foreground">Dans la fenêtre de 60 j</div>
+              <div className="text-[11px] text-muted-foreground">Dans la fenêtre de 120 j</div>
             </CardContent>
           </Card>
 

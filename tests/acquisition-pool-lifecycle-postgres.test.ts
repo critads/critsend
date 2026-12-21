@@ -289,13 +289,13 @@ describePg("Acquisition pool full lifecycle on real Postgres", () => {
     );
     expect(humanPromoted).toBe(1);
 
-    // 5. Non-opener cap (5 sends) vs opener cap (10 sends) + 60-day window
+    // 5. Non-opener cap (10 sends) vs opener cap (20 sends) + 120-day window
     await pool.query(
-      `UPDATE ${schema}.acquisition_pool_members SET sends_count = 5, is_opener = false WHERE subscriber_id = $1`,
+      `UPDATE ${schema}.acquisition_pool_members SET sends_count = 10, is_opener = false WHERE subscriber_id = $1`,
       [subB],
     );
     await pool.query(
-      `UPDATE ${schema}.acquisition_pool_members SET first_sent_at = NOW() - INTERVAL '61 days' WHERE subscriber_id = $1`,
+      `UPDATE ${schema}.acquisition_pool_members SET first_sent_at = NOW() - INTERVAL '121 days' WHERE subscriber_id = $1`,
       [subC],
     );
     const expired = await expireExhaustedAcquisitionPoolMembers(pool, schema);

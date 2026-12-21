@@ -82,7 +82,7 @@ export function AcquisitionPoolPanel({
           </div>
           <p className="text-xs text-muted-foreground">
             Injecte un pourcentage de contacts du vivier (1 % par défaut) sur cette campagne.
-            Règles appliquées : max 2 envois / 7 j (72 h min), 1 envoi / marque, 5 essais (10 si ouvreur hors bots), fenêtre 60 j, qualification au clic uniquement.
+            Règles appliquées : max 2 envois / 7 j (72 h min), 1 envoi / marque, 10 essais (20 si ouvreur hors bots), fenêtre 120 j, qualification au clic uniquement.
           </p>
         </div>
         <Switch
@@ -196,7 +196,7 @@ export function AcquisitionPoolPanel({
                   <span>· Limite 2/7 j : {formatNum(simulation.exclusionReasons.weeklyCap2in7d)}</span>
                   <span>· Marque déjà envoyée : {formatNum(simulation.exclusionReasons.brandAlreadySent)}</span>
                   <span>· Essais épuisés : {formatNum(simulation.exclusionReasons.attemptsExhausted)}</span>
-                  <span>· Fenêtre 60 j : {formatNum(simulation.exclusionReasons.window60dExpired)}</span>
+                  <span>· Fenêtre 120 j : {formatNum(simulation.exclusionReasons.window60dExpired)}</span>
                   <span>· Supprimés/BCK/DEL : {formatNum(simulation.exclusionReasons.suppressedOrBlocked)}</span>
                 </div>
               </div>
