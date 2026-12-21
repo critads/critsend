@@ -1,21 +1,25 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertTriangle,
   CheckCircle2,
   FlaskConical,
+  KeyRound,
   Loader2,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
+  Save,
   ShieldCheck,
   Square,
 } from "lucide-react";
@@ -51,8 +55,13 @@ interface MailnjoyCleanupRun {
 
 interface MailnjoyStatusResponse {
   configured: boolean;
+  configSource: "db" | "env" | "none";
   apiVersion: "v1" | "v2";
   apiUrl: string;
+  apiIdMasked: string | null;
+  hasApiSecret: boolean;
+  settingsUpdatedAt: string | null;
+  settingsUpdatedBy: string | null;
   autoEnabled: boolean;
   intervalDays: number;
   inactiveDays: number;
@@ -117,6 +126,10 @@ function statusBadge(status: MailnjoyCleanupRun["status"]) {
 
 export default function MailnjoyCleanupPage() {
   const { toast } = useToast();
+  const [apiIdInput, setApiIdInput] = useState("");
+  const [apiSecretInput, setApiSecretInput] = useState("");
+  const [apiVersionInput, setApiVersionInput] = useState<"v1" | "v2">("v1");
+  const [versionSynced, setVersionSynced] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testResult, setTestResult] = useState<TestEmailResponse | null>(null);
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
@@ -125,6 +138,13 @@ export default function MailnjoyCleanupPage() {
     queryKey: ["/api/mailnjoy-cleanup/status"],
     refetchInterval: (q) => (q.state.data?.current ? 3_000 : 15_000),
   });
+
+  useEffect(() => {
+    if (status && !versionSynced) {
+      setApiVersionInput(status.apiVersion);
+      setVersionSynced(true);
+    }
+  }, [status, versionSynced]);
 
   const { data: runs = [] } = useQuery<MailnjoyCleanupRun[]>({
     queryKey: ["/api/mailnjoy-cleanup/runs"],
@@ -200,6 +220,32 @@ export default function MailnjoyCleanupPage() {
     onSuccess: (data) => setEstimate(data),
     onError: (err: any) => {
       toast({ title: "Erreur d'estimation", description: err?.message, variant: "destructive" });
+    },
+  });
+
+  const saveSettingsMutation = useMutation({
+    mutationFn: async () => {
+      const payload: Record<string, string> = { apiVersion: apiVersionInput };
+      if (apiIdInput.trim()) payload.apiId = apiIdInput.trim();
+      if (apiSecretInput.trim()) payload.apiSecret = apiSecretInput.trim();
+      const res = await apiRequest("PUT", "/api/mailnjoy-cleanup/settings", payload);
+      return res.json();
+    },
+    onSuccess: () => {
+      setApiIdInput("");
+      setApiSecretInput("");
+      toast({
+        title: "Clés Mailnjoy enregistrées",
+        description: "Identifiants chiffrés en base de données (AES-256-GCM) et actifs immédiatement.",
+      });
+      invalidate();
+    },
+    onError: (err: any) => {
+      toast({
+        title: "Impossible d'enregistrer",
+        description: err?.body?.error || err?.message,
+        variant: "destructive",
+      });
     },
   });
 
@@ -289,14 +335,102 @@ export default function MailnjoyCleanupPage() {
       </div>
 
       {!isLoading && status && !status.configured && (
-        <Alert variant="destructive">
+        <Alert>
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle>Identifiants Mailnjoy non configurés</AlertTitle>
+          <AlertTitle>Identifiants Mailnjoy à renseigner</AlertTitle>
           <AlertDescription>
-            Ajoute <span className="font-mono">MAILNJOY_API_ID</span> et <span className="font-mono">MAILNJOY_API_SECRET</span> (et éventuellement <span className="font-mono">MAILNJOY_API_VERSION=v1</span> ou <span className="font-mono">v2</span>) dans le <span className="font-mono">.env</span> du serveur puis recharge PM2.
+            Saisis ton <span className="font-mono">mailnjoy-id</span> et ton <span className="font-mono">mailnjoy-secret</span> ci-dessous pour activer le nettoyage (stockés chiffrés en base, sans toucher au serveur).
           </AlertDescription>
         </Alert>
       )}
+
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-primary" />
+                Clés d&apos;accès API Mailnjoy
+              </CardTitle>
+              <CardDescription>
+                Enregistrées chiffrées en base de données (AES-256-GCM). Laisse les champs vides si tu veux seulement changer la version d&apos;API.
+              </CardDescription>
+            </div>
+            {status?.configured && (
+              <Badge variant="secondary" className="font-mono text-xs">
+                Actif ({status.configSource === "db" ? "base de données" : "env"}) · {status.apiVersion.toUpperCase()}
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="mailnjoy-api-id">API ID (mailnjoy-id)</Label>
+              <Input
+                id="mailnjoy-api-id"
+                type="text"
+                autoComplete="off"
+                placeholder={status?.apiIdMasked ? `${status.apiIdMasked} (enregistré)` : "Ton mailnjoy-id"}
+                value={apiIdInput}
+                onChange={(e) => setApiIdInput(e.target.value)}
+                disabled={!status?.canManage}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mailnjoy-api-secret">API Secret (mailnjoy-secret)</Label>
+              <Input
+                id="mailnjoy-api-secret"
+                type="password"
+                autoComplete="new-password"
+                placeholder={status?.hasApiSecret ? "•••••••••••• (enregistré)" : "Ton mailnjoy-secret"}
+                value={apiSecretInput}
+                onChange={(e) => setApiSecretInput(e.target.value)}
+                disabled={!status?.canManage}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="mailnjoy-api-version">Version API</Label>
+              <Select
+                value={apiVersionInput}
+                onValueChange={(v) => setApiVersionInput(v as "v1" | "v2")}
+                disabled={!status?.canManage}
+              >
+                <SelectTrigger id="mailnjoy-api-version">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="v1">v1 (GET /v1/unitary)</SelectItem>
+                  <SelectItem value="v2">v2 (POST /v2/unitary)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">
+              {status?.settingsUpdatedAt
+                ? `Dernière mise à jour le ${fmtDate(status.settingsUpdatedAt)}${status.settingsUpdatedBy ? ` par ${status.settingsUpdatedBy}` : ""}`
+                : "Aucune clé enregistrée en base pour le moment."}
+            </span>
+            <Button
+              size="sm"
+              onClick={() => saveSettingsMutation.mutate()}
+              disabled={
+                !status?.canManage ||
+                saveSettingsMutation.isPending ||
+                (!status?.configured && (!apiIdInput.trim() || !apiSecretInput.trim()))
+              }
+            >
+              {saveSettingsMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4 mr-1.5" />
+              )}
+              Enregistrer en base
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>

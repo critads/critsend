@@ -23,12 +23,14 @@
 import os from "node:os";
 import { pool } from "../db";
 import { logger } from "../logger";
+import { encrypt, decrypt } from "../crypto";
 import {
   checkEmailWithMailnjoy,
   getMailnjoyConfig,
   MailnjoyAuthError,
   MailnjoyOutOfCreditsError,
   MailnjoyRateLimitError,
+  type MailnjoyApiVersion,
   type MailnjoyCheckResult,
   type MailnjoyConfig,
 } from "./mailnjoy-client";
@@ -82,8 +84,13 @@ export interface MailnjoyCleanupRun {
 
 export interface MailnjoyCleanupStatus {
   configured: boolean;
+  configSource: "db" | "env" | "none";
   apiVersion: "v1" | "v2";
   apiUrl: string;
+  apiIdMasked: string | null;
+  hasApiSecret: boolean;
+  settingsUpdatedAt: string | null;
+  settingsUpdatedBy: string | null;
   autoEnabled: boolean;
   intervalDays: number;
   inactiveDays: number;
@@ -98,6 +105,21 @@ export interface MailnjoyCleanupStatus {
     otherDomains: number;
     total: number;
   } | null;
+}
+
+export interface MailnjoySettingsInput {
+  apiId?: string;
+  apiSecret?: string;
+  apiVersion?: MailnjoyApiVersion;
+  apiUrl?: string;
+  updatedBy?: string;
+}
+
+function maskSecretValue(val: string | null | undefined): string | null {
+  if (!val) return null;
+  const trimmed = val.trim();
+  if (trimmed.length <= 6) return "••••••";
+  return `${trimmed.slice(0, 3)}••••${trimmed.slice(-3)}`;
 }
 
 export interface MailnjoyCleanupServiceDeps {
@@ -253,7 +275,129 @@ export class MailnjoyCleanupService {
       CREATE INDEX IF NOT EXISTS mailnjoy_cleanup_runs_started_idx
         ON mailnjoy_cleanup_runs (started_at DESC)
     `);
+    await this.deps.db.query(`
+      CREATE TABLE IF NOT EXISTS mailnjoy_cleanup_settings (
+        id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+        api_id_enc TEXT,
+        api_secret_enc TEXT,
+        api_version VARCHAR(8) NOT NULL DEFAULT 'v1',
+        api_url TEXT,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_by TEXT
+      )
+    `);
     this.schemaReady = true;
+  }
+
+  private async readDbSettingsRow(): Promise<{
+    apiId: string;
+    apiSecret: string;
+    apiVersion: MailnjoyApiVersion;
+    apiUrl: string;
+    updatedAt: string | null;
+    updatedBy: string | null;
+  } | null> {
+    await this.ensureSchema();
+    const res = await this.deps.db.query(
+      `SELECT api_id_enc, api_secret_enc, api_version, api_url, updated_at, updated_by
+       FROM mailnjoy_cleanup_settings WHERE id = 1`,
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    const apiId = row.api_id_enc ? decrypt(String(row.api_id_enc)).trim() : "";
+    const apiSecret = row.api_secret_enc ? decrypt(String(row.api_secret_enc)).trim() : "";
+    const apiVersion: MailnjoyApiVersion = row.api_version === "v2" ? "v2" : "v1";
+    const apiUrl = typeof row.api_url === "string" ? row.api_url.trim() : "";
+    return {
+      apiId,
+      apiSecret,
+      apiVersion,
+      apiUrl,
+      updatedAt: toIso(row.updated_at),
+      updatedBy: row.updated_by ?? null,
+    };
+  }
+
+  async resolveEffectiveConfig(): Promise<{
+    config: MailnjoyConfig;
+    source: "db" | "env" | "none";
+    updatedAt: string | null;
+    updatedBy: string | null;
+  }> {
+    const envCfg = this.deps.getConfig();
+    let dbRow: Awaited<ReturnType<MailnjoyCleanupService["readDbSettingsRow"]>> = null;
+    try {
+      dbRow = await this.readDbSettingsRow();
+    } catch {
+      dbRow = null;
+    }
+
+    if (dbRow && dbRow.apiId && dbRow.apiSecret) {
+      const defaultUrl =
+        dbRow.apiVersion === "v2"
+          ? "https://api.mailnjoy.com/v2/unitary"
+          : "https://api.mailnjoy.com/v1/unitary";
+      return {
+        config: {
+          ...envCfg,
+          configured: true,
+          apiId: dbRow.apiId,
+          apiSecret: dbRow.apiSecret,
+          apiVersion: dbRow.apiVersion,
+          apiUrl: dbRow.apiUrl || defaultUrl,
+        },
+        source: "db",
+        updatedAt: dbRow.updatedAt,
+        updatedBy: dbRow.updatedBy,
+      };
+    }
+
+    if (envCfg.configured) {
+      return { config: envCfg, source: "env", updatedAt: null, updatedBy: null };
+    }
+
+    return {
+      config: envCfg,
+      source: "none",
+      updatedAt: dbRow?.updatedAt ?? null,
+      updatedBy: dbRow?.updatedBy ?? null,
+    };
+  }
+
+  async saveSettings(input: MailnjoySettingsInput): Promise<void> {
+    await this.ensureSchema();
+    const existing = await this.readDbSettingsRow().catch(() => null);
+    const nextApiId = input.apiId !== undefined && input.apiId.trim() !== ""
+      ? input.apiId.trim()
+      : (existing?.apiId ?? "");
+    const nextApiSecret = input.apiSecret !== undefined && input.apiSecret.trim() !== ""
+      ? input.apiSecret.trim()
+      : (existing?.apiSecret ?? "");
+
+    if (!nextApiId || !nextApiSecret) {
+      throw new Error("L'API ID et l'API Secret Mailnjoy sont tous les deux requis.");
+    }
+
+    const nextVersion: MailnjoyApiVersion =
+      input.apiVersion === "v2" || input.apiVersion === "v1"
+        ? input.apiVersion
+        : (existing?.apiVersion ?? "v1");
+    const nextApiUrl =
+      input.apiUrl !== undefined ? input.apiUrl.trim() : (existing?.apiUrl ?? "");
+
+    await this.deps.db.query(
+      `INSERT INTO mailnjoy_cleanup_settings (id, api_id_enc, api_secret_enc, api_version, api_url, updated_at, updated_by)
+       VALUES (1, $1, $2, $3, $4, NOW(), $5)
+       ON CONFLICT (id) DO UPDATE
+         SET api_id_enc = EXCLUDED.api_id_enc,
+             api_secret_enc = EXCLUDED.api_secret_enc,
+             api_version = EXCLUDED.api_version,
+             api_url = EXCLUDED.api_url,
+             updated_at = NOW(),
+             updated_by = EXCLUDED.updated_by`,
+      [encrypt(nextApiId), encrypt(nextApiSecret), nextVersion, nextApiUrl || null, input.updatedBy ?? null],
+    );
+    logger.info(`[MAILNJOY_CLEANUP] Settings saved in DB (version=${nextVersion}, by=${input.updatedBy ?? "admin"})`);
   }
 
   async reapStaleRuns(): Promise<number> {
@@ -333,7 +477,8 @@ export class MailnjoyCleanupService {
 
   async getStatus(options?: { includeEstimate?: boolean }): Promise<MailnjoyCleanupStatus> {
     await this.reapStaleRuns();
-    const cfg = this.deps.getConfig();
+    const { config: cfg, source: configSource, updatedAt: settingsUpdatedAt, updatedBy: settingsUpdatedBy } =
+      await this.resolveEffectiveConfig();
     const [currentRes, resumableRes, lastCompletedRes] = await Promise.all([
       this.deps.db.query(`${RUN_SELECT} WHERE status = 'running' ORDER BY started_at DESC LIMIT 1`),
       this.deps.db.query(`${RUN_SELECT} WHERE status IN ('paused', 'interrupted') ORDER BY started_at DESC LIMIT 1`),
@@ -361,8 +506,13 @@ export class MailnjoyCleanupService {
 
     return {
       configured: cfg.configured,
+      configSource,
       apiVersion: cfg.apiVersion,
       apiUrl: cfg.apiUrl,
+      apiIdMasked: cfg.configured ? maskSecretValue(cfg.apiId) : null,
+      hasApiSecret: Boolean(cfg.apiSecret),
+      settingsUpdatedAt,
+      settingsUpdatedBy,
       autoEnabled: this.deps.autoEnabled,
       intervalDays: this.deps.intervalDays,
       inactiveDays: this.deps.inactiveDays,
@@ -382,7 +532,7 @@ export class MailnjoyCleanupService {
     run: MailnjoyCleanupRun | null;
   }> {
     await this.reapStaleRuns();
-    const cfg = this.deps.getConfig();
+    const { config: cfg } = await this.resolveEffectiveConfig();
     if (!cfg.configured) {
       return { started: false, reason: "not_configured", run: null };
     }
@@ -427,7 +577,7 @@ export class MailnjoyCleanupService {
     run: MailnjoyCleanupRun | null;
   }> {
     await this.reapStaleRuns();
-    const cfg = this.deps.getConfig();
+    const { config: cfg } = await this.resolveEffectiveConfig();
     if (!cfg.configured) {
       return { started: false, reason: "not_configured", run: null };
     }
@@ -527,7 +677,7 @@ export class MailnjoyCleanupService {
    *      the last completed run.
    */
   async runSchedulerTick(): Promise<{ action: "none" | "resumed" | "started"; runId?: string }> {
-    const cfg = this.deps.getConfig();
+    const { config: cfg } = await this.resolveEffectiveConfig();
     if (!cfg.configured || !this.deps.autoEnabled) {
       return { action: "none" };
     }
@@ -604,7 +754,7 @@ export class MailnjoyCleanupService {
   }
 
   private async executeRunLoop(runId: string): Promise<void> {
-    const cfg = this.deps.getConfig();
+    const { config: cfg } = await this.resolveEffectiveConfig();
     try {
       while (true) {
         await this.renewLease();

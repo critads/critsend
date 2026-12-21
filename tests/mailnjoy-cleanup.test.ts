@@ -72,6 +72,9 @@ describe("MailnjoyCleanupService execution order, DEL updates, and credit-pause 
         if (sql.startsWith("CREATE TABLE") || sql.startsWith("CREATE INDEX")) {
           return { rows: [], rowCount: 0 };
         }
+        if (sql.startsWith("SELECT api_id_enc, api_secret_enc")) {
+          return { rows: [], rowCount: 0 };
+        }
         if (sql.startsWith("INSERT INTO mailnjoy_cleanup_leader")) {
           return { rows: [{ holder: values[1] }], rowCount: 1 };
         }

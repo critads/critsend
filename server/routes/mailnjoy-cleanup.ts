@@ -44,20 +44,50 @@ const testEmailSchema = z.object({
   email: z.string().trim().email("Adresse email invalide"),
 });
 
+const settingsSchema = z.object({
+  apiId: z.string().trim().max(255).optional(),
+  apiSecret: z.string().trim().max(512).optional(),
+  apiVersion: z.enum(["v1", "v2"]).optional(),
+  apiUrl: z.string().trim().max(500).optional(),
+});
+
 export function registerMailnjoyCleanupRoutes(app: Express): void {
   app.get("/api/mailnjoy-cleanup/status", async (req: Request, res: Response) => {
     try {
       const uid = req.session?.userId as string | undefined;
       const service = getMailnjoyCleanupService();
-      const [status, canManage, credits] = await Promise.all([
+      const [status, canManage, effective] = await Promise.all([
         service.getStatus(),
         uid ? isDataConsolidationAdmin(uid) : Promise.resolve(false),
-        fetchMailnjoyCredits(),
+        service.resolveEffectiveConfig(),
       ]);
+      const credits = effective.config.configured
+        ? await fetchMailnjoyCredits(effective.config)
+        : { available: null };
       res.json({ ...status, credits: credits.available, canManage });
     } catch (err: any) {
       logger.error(`[MAILNJOY_CLEANUP] status failed: ${err?.message || err}`);
       res.status(500).json({ error: "Impossible de charger le statut du nettoyage Mailnjoy" });
+    }
+  });
+
+  app.put("/api/mailnjoy-cleanup/settings", async (req: Request, res: Response) => {
+    if (!(await requireAdmin(req, res))) return;
+    const parsed = settingsSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || "Paramètres invalides" });
+    }
+    try {
+      const service = getMailnjoyCleanupService();
+      await service.saveSettings({
+        ...parsed.data,
+        updatedBy: await resolveOperator(req),
+      });
+      const status = await service.getStatus();
+      res.json(status);
+    } catch (err: any) {
+      logger.warn(`[MAILNJOY_CLEANUP] save settings failed: ${err?.message || err}`);
+      res.status(400).json({ error: err?.message || "Impossible d'enregistrer les identifiants Mailnjoy" });
     }
   });
 
@@ -162,7 +192,8 @@ export function registerMailnjoyCleanupRoutes(app: Express): void {
       return res.status(400).json({ error: parsed.error.issues[0]?.message || "Adresse email invalide" });
     }
     try {
-      const result = await checkEmailWithMailnjoy(parsed.data.email);
+      const { config } = await getMailnjoyCleanupService().resolveEffectiveConfig();
+      const result = await checkEmailWithMailnjoy(parsed.data.email, config);
       res.json(result);
     } catch (err: any) {
       logger.warn(`[MAILNJOY_CLEANUP] test-email failed for ${parsed.data.email}: ${err?.message || err}`);
