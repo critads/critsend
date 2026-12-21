@@ -111,6 +111,33 @@ export default function Subscribers() {
     },
   });
 
+  const [excludingId, setExcludingId] = useState<string | null>(null);
+
+  const excludeDelMutation = useMutation({
+    mutationFn: async (id: string) => {
+      setExcludingId(id);
+      const res = await apiRequest("POST", `/api/subscribers/${id}/exclude-del`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/subscribers"] });
+      toast({
+        title: "Contact exclu (DEL)",
+        description: "La ref DEL a été ajoutée au contact. Il est exclu de tous les segments.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erreur",
+        description: "Impossible d'ajouter la ref DEL à ce contact.",
+        variant: "destructive",
+      });
+    },
+    onSettled: () => {
+      setExcludingId(null);
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/api/subscribers/${id}`),
     onSuccess: () => {
@@ -623,41 +650,69 @@ export default function Subscribers() {
                           {new Date(subscriber.importDate).toLocaleDateString()}
                         </TableCell>
                         <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
+                          <div className="flex items-center gap-1.5">
+                            {subscriber.refs?.includes("DEL") ? (
+                              <Badge
+                                variant="destructive"
+                                className="text-xs gap-1"
+                                data-testid={`badge-excluded-del-${subscriber.id}`}
+                              >
+                                <ShieldBan className="h-3 w-3" />
+                                Exclu (DEL)
+                              </Badge>
+                            ) : (
                               <Button
-                                variant="ghost"
-                                size="icon"
-                                data-testid={`button-subscriber-menu-${subscriber.id}`}
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                                disabled={excludingId === subscriber.id}
+                                onClick={() => excludeDelMutation.mutate(subscriber.id)}
+                                data-testid={`button-exclude-del-${subscriber.id}`}
                               >
-                                <MoreVertical className="h-4 w-4" />
+                                {excludingId === subscriber.id ? (
+                                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                                ) : (
+                                  <ShieldBan className="h-3 w-3 mr-1" />
+                                )}
+                                Exclure
                               </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() => setEditingSubscriber(subscriber)}
-                                data-testid={`menu-edit-tags-${subscriber.id}`}
-                              >
-                                <Tag className="h-4 w-4 mr-2" />
-                                Edit Tags
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => setPressureSubscriber(subscriber)}
-                                data-testid={`menu-pressure-${subscriber.id}`}
-                              >
-                                <Clock className="h-4 w-4 mr-2" />
-                                Pressure status
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => setDeleteConfirm(subscriber)}
-                                data-testid={`menu-delete-${subscriber.id}`}
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                            )}
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  data-testid={`button-subscriber-menu-${subscriber.id}`}
+                                >
+                                  <MoreVertical className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={() => setEditingSubscriber(subscriber)}
+                                  data-testid={`menu-edit-tags-${subscriber.id}`}
+                                >
+                                  <Tag className="h-4 w-4 mr-2" />
+                                  Edit Tags
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => setPressureSubscriber(subscriber)}
+                                  data-testid={`menu-pressure-${subscriber.id}`}
+                                >
+                                  <Clock className="h-4 w-4 mr-2" />
+                                  Pressure status
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  className="text-destructive"
+                                  onClick={() => setDeleteConfirm(subscriber)}
+                                  data-testid={`menu-delete-${subscriber.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

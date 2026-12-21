@@ -114,6 +114,34 @@ export function registerSubscriberRoutes(app: Express, helpers: {
     }
   });
 
+  app.post("/api/subscribers/:id/exclude-del", async (req: Request, res: Response) => {
+    try {
+      if (!validateId(req.params.id)) {
+        return res.status(400).json({ error: "Invalid ID format" });
+      }
+      const { pool } = await import("../db");
+      const result = await pool.query(
+        `UPDATE subscribers
+           SET refs = CASE
+             WHEN COALESCE(refs, ARRAY[]::text[]) @> ARRAY['DEL']::text[] THEN refs
+             ELSE array_append(COALESCE(refs, ARRAY[]::text[]), 'DEL')
+           END
+         WHERE id = $1
+         RETURNING id, email, tags, refs, ip_address AS "ipAddress", import_date AS "importDate",
+                   suppressed_until AS "suppressedUntil", last_engaged_at AS "lastEngagedAt"`,
+        [req.params.id],
+      );
+      if (!result.rows[0]) {
+        return res.status(404).json({ error: "Subscriber not found" });
+      }
+      void storage.invalidateSegmentCountCache().catch(() => {});
+      res.json(result.rows[0]);
+    } catch (error) {
+      logger.error("Error excluding subscriber with DEL ref:", error);
+      res.status(500).json({ error: "Failed to exclude subscriber" });
+    }
+  });
+
   app.post("/api/subscribers/bulk-delete", async (req: Request, res: Response) => {
     try {
       const schema = z.object({

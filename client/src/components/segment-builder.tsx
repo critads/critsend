@@ -17,13 +17,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Check, ChevronsUpDown, Plus, Tag, Mail, Calendar, Globe, Layers, X, Activity, Sparkles, RefreshCw, Loader2 } from "lucide-react";
+import { Check, ChevronsUpDown, Plus, Tag, Mail, Calendar, Globe, Layers, X, Activity, Sparkles, RefreshCw, Loader2, Lock } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
 import { RefBrandInput } from "@/components/ref-brand-input";
 import type { SegmentCondition, SegmentGroup, SegmentRulesV2, SegmentSimilarity } from "@shared/schema";
-import { fieldOperatorsV2, operatorLabelsV2, migrateRulesV1toV2, SENT_RECENCY_DEFAULT_DAYS } from "@shared/schema";
+import {
+  fieldOperatorsV2,
+  operatorLabelsV2,
+  migrateRulesV1toV2,
+  SENT_RECENCY_DEFAULT_DAYS,
+  makeMandatoryDelCondition,
+  isMandatoryDelCondition,
+  ensureMandatoryDelRule,
+} from "@shared/schema";
 import { useEffect, useRef, useState } from "react";
 
 export const fieldLabels: Record<string, string> = {
@@ -70,15 +78,19 @@ export function makeEmptyGroup(): SegmentGroup {
 }
 
 export function defaultRootGroup(): SegmentGroup {
-  return makeEmptyGroup();
+  return {
+    type: "group",
+    combinator: "AND",
+    children: [makeMandatoryDelCondition(), makeEmptyCondition()],
+  };
 }
 
 export function getRulesAsV2(rules: unknown): SegmentGroup {
   if (rules && typeof rules === "object" && (rules as any).version === 2) {
-    return (rules as SegmentRulesV2).root;
+    return ensureMandatoryDelRule(rules as SegmentRulesV2).root;
   }
   if (Array.isArray(rules) && rules.length > 0) {
-    return migrateRulesV1toV2(rules).root;
+    return ensureMandatoryDelRule(migrateRulesV1toV2(rules)).root;
   }
   return defaultRootGroup();
 }
@@ -425,11 +437,13 @@ export function ConditionRow({
   onChange,
   onRemove,
   testIdPrefix,
+  locked = false,
 }: {
   condition: SegmentCondition;
   onChange: (c: SegmentCondition) => void;
   onRemove: () => void;
   testIdPrefix: string;
+  locked?: boolean;
 }) {
   const operators = fieldOperatorsV2[condition.field as keyof typeof fieldOperatorsV2] || [];
   const isUnary = unaryOperators.includes(condition.operator);
@@ -489,6 +503,39 @@ export function ConditionRow({
   };
 
   const FieldIcon = fieldIcons[condition.field] || Tag;
+
+  if (locked) {
+    return (
+      <div className="flex gap-2 items-center flex-wrap rounded-md border border-dashed bg-muted/40 px-2.5 py-1.5" data-testid={`${testIdPrefix}-locked-del`}>
+        <Select value={condition.field} disabled>
+          <SelectTrigger className="w-36" data-testid={`${testIdPrefix}-field`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="refs">Refs</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={condition.operator} disabled>
+          <SelectTrigger className="w-44" data-testid={`${testIdPrefix}-operator`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="not_has_ref">{operatorLabelsV2.not_has_ref}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Input
+          value={typeof condition.value === "string" ? condition.value : "DEL"}
+          disabled
+          className="w-28 font-mono"
+          data-testid={`${testIdPrefix}-value`}
+        />
+        <Badge variant="secondary" className="gap-1 text-xs">
+          <Lock className="h-3 w-3" />
+          Obligatoire
+        </Badge>
+      </div>
+    );
+  }
 
   return (
     <div className="flex gap-2 items-center flex-wrap">
@@ -667,6 +714,7 @@ export function GroupBuilder({
 
   const removeChild = (index: number) => {
     if (group.children.length <= 1) return;
+    if (depth === 0 && isMandatoryDelCondition(group.children[index])) return;
     onChange({ ...group, children: group.children.filter((_, i) => i !== index) });
   };
 
@@ -695,6 +743,7 @@ export function GroupBuilder({
   };
 
   const isRoot = depth === 0;
+  const hasLockedDelAtRoot = isRoot && group.children.some((c) => isMandatoryDelCondition(c));
   const wrapperClass = isRoot ? "space-y-3" : "border rounded-md p-3 space-y-3";
 
   return (
@@ -704,6 +753,7 @@ export function GroupBuilder({
           <Layers className="h-4 w-4 text-muted-foreground" />
           <Select
             value={group.combinator}
+            disabled={hasLockedDelAtRoot}
             onValueChange={(v) => onChange({ ...group, combinator: v as "AND" | "OR" })}
           >
             <SelectTrigger className="w-32" data-testid={`${testIdPrefix}-combinator`}>
@@ -775,6 +825,7 @@ export function GroupBuilder({
               onChange={(c) => updateChild(index, c)}
               onRemove={() => removeChild(index)}
               testIdPrefix={`${testIdPrefix}-c${index}`}
+              locked={isRoot && isMandatoryDelCondition(child)}
             />
           ) : child.type === "similarity" ? (
             <SimilarityRow

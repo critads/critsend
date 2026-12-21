@@ -2,7 +2,7 @@ import { type Express, type Request, type Response } from "express";
 import { readExclusionSegmentIds } from "../utils/campaign-exclusions";
 import { storage } from "../storage";
 import { logger } from "../logger";
-import { insertSegmentSchema, segmentRulesInputSchema, migrateRulesV1toV2 } from "@shared/schema";
+import { insertSegmentSchema, segmentRulesInputSchema, migrateRulesV1toV2, ensureMandatoryDelRule } from "@shared/schema";
 import type { SegmentRulesV2 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "../db";
@@ -117,8 +117,31 @@ function parseJsonMultipartField(value: unknown, field: string): unknown {
     await db.execute(sql`ALTER TABLE segments ADD COLUMN IF NOT EXISTS cached_count integer`);
     await db.execute(sql`ALTER TABLE segments ADD COLUMN IF NOT EXISTS exclusion_version integer NOT NULL DEFAULT 0`);
     logger.info("[SEGMENT] Bootstrap migration: cached_count column ready");
+
+    // Backfill mandatory `refs does not have ref DEL` rule into every existing segment.
+    const existing = await db.execute<{ id: string; rules: any }>(sql`SELECT id, rules FROM segments`);
+    let updatedCount = 0;
+    for (const row of existing.rows) {
+      let rulesV2: SegmentRulesV2 | null = null;
+      if (row.rules && typeof row.rules === "object" && row.rules.version === 2) {
+        rulesV2 = row.rules as SegmentRulesV2;
+      } else if (Array.isArray(row.rules) && row.rules.length > 0) {
+        rulesV2 = migrateRulesV1toV2(row.rules);
+      }
+      if (!rulesV2) continue;
+      const enforced = ensureMandatoryDelRule(rulesV2);
+      if (enforced !== rulesV2) {
+        await db.execute(
+          sql`UPDATE segments SET rules = ${JSON.stringify(enforced)}::jsonb, cached_count = NULL WHERE id = ${row.id}`,
+        );
+        updatedCount++;
+      }
+    }
+    if (updatedCount > 0) {
+      logger.info(`[SEGMENT] Bootstrap backfill: added mandatory DEL ref exclusion to ${updatedCount} existing segment(s)`);
+    }
   } catch (err: any) {
-    logger.error(`[SEGMENT] Bootstrap migration FAILED (cached_count): ${err?.message || err}`);
+    logger.error(`[SEGMENT] Bootstrap migration FAILED (cached_count/DEL): ${err?.message || err}`);
   }
 })();
 
@@ -393,9 +416,10 @@ export function registerSegmentRoutes(app: Express, helpers: {
       let data = insertSegmentSchema.parse(body);
       if (data.rules) {
         const parsed = segmentRulesInputSchema.parse(data.rules);
-        if (!Array.isArray(parsed) && parsed.version === 2) {
-          data = { ...data, rules: await canonicalizeTrustedSimilarityRules(parsed) };
-        }
+        const v2 = !Array.isArray(parsed) && parsed.version === 2
+          ? await canonicalizeTrustedSimilarityRules(parsed)
+          : migrateRulesV1toV2(parsed as any[]);
+        data = { ...data, rules: ensureMandatoryDelRule(v2) };
       }
       const parsedRules = data.rules as any;
       if (parsedRules && parsedRules.version === 2) {
@@ -449,9 +473,10 @@ export function registerSegmentRoutes(app: Express, helpers: {
       let update = req.body;
       if (req.body.rules) {
         const parsed = segmentRulesInputSchema.parse(req.body.rules);
-        if (!Array.isArray(parsed) && parsed.version === 2) {
-          update = { ...req.body, rules: await canonicalizeTrustedSimilarityRules(parsed) };
-        }
+        const v2 = !Array.isArray(parsed) && parsed.version === 2
+          ? await canonicalizeTrustedSimilarityRules(parsed)
+          : migrateRulesV1toV2(parsed as any[]);
+        update = { ...req.body, rules: ensureMandatoryDelRule(v2) };
       }
       if (req.body.rules && req.body.rules.version === 2) {
         if (!req.body.rules.root?.children?.length) {

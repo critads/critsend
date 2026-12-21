@@ -1644,6 +1644,60 @@ export function migrateRulesV1toV2(rules: any[]): SegmentRulesV2 {
   };
 }
 
+export const MANDATORY_DEL_REF = "DEL";
+
+export function makeMandatoryDelCondition(): SegmentCondition {
+  return {
+    type: "condition",
+    field: "refs",
+    operator: "not_has_ref",
+    value: MANDATORY_DEL_REF,
+    value2: null,
+  };
+}
+
+export function isMandatoryDelCondition(node: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  const c = node as Partial<SegmentCondition>;
+  return (
+    c.type === "condition" &&
+    c.field === "refs" &&
+    c.operator === "not_has_ref" &&
+    typeof c.value === "string" &&
+    c.value.trim() === MANDATORY_DEL_REF
+  );
+}
+
+/**
+ * Guarantees that every segment excludes subscribers carrying ref `DEL` at the
+ * top-level AND group. If the existing root is an OR group, wraps it inside an
+ * AND group so the OR semantics are preserved while `DEL` remains strictly
+ * excluded. Idempotent.
+ */
+export function ensureMandatoryDelRule(rules: SegmentRulesV2): SegmentRulesV2 {
+  const root = rules.root;
+  if (root.combinator === "AND") {
+    if (root.children.some((child) => isMandatoryDelCondition(child))) {
+      return rules;
+    }
+    return {
+      version: 2,
+      root: {
+        ...root,
+        children: [makeMandatoryDelCondition(), ...root.children],
+      },
+    };
+  }
+  return {
+    version: 2,
+    root: {
+      type: "group",
+      combinator: "AND",
+      children: [makeMandatoryDelCondition(), root],
+    },
+  };
+}
+
 /** @deprecated Use segmentConditionSchema instead */
 export const segmentRuleSchema = z.object({
   field: z.enum(["tags", "email", "date_added", "ip_address"]),

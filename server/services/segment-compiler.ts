@@ -479,20 +479,20 @@ export function notInAcquisitionPoolForAlias(alias: string): string {
 
 export function compileCountQuery(rules: SegmentRulesV2): SQL {
   const where = compileSegmentRules(rules);
-  return sql`SELECT count(*) FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool}`;
+  return sql`SELECT count(*) FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND NOT COALESCE('DEL' = ANY(refs), false) AND ${notSuppressed} AND ${notInAcquisitionPool}`;
 }
 
 export function compilePreviewQuery(rules: SegmentRulesV2, limit: number): SQL {
   const where = compileSegmentRules(rules);
-  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY import_date DESC LIMIT ${limit}`;
+  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND NOT COALESCE('DEL' = ANY(refs), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY import_date DESC LIMIT ${limit}`;
 }
 
 export function compileCursorQuery(rules: SegmentRulesV2, limit: number, afterId?: string): SQL {
   const where = compileSegmentRules(rules);
   if (afterId) {
-    return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} AND id > ${afterId} ORDER BY id ASC LIMIT ${limit}`;
+    return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND NOT COALESCE('DEL' = ANY(refs), false) AND ${notSuppressed} AND ${notInAcquisitionPool} AND id > ${afterId} ORDER BY id ASC LIMIT ${limit}`;
   }
-  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY id ASC LIMIT ${limit}`;
+  return sql`SELECT * FROM subscribers WHERE ${where} AND NOT COALESCE('BCK' = ANY(tags), false) AND NOT COALESCE('DEL' = ANY(refs), false) AND ${notSuppressed} AND ${notInAcquisitionPool} ORDER BY id ASC LIMIT ${limit}`;
 }
 
 export { escapeLikeValue };
